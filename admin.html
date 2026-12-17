@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Postcardshop — Admin Dashboard</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .modal-backdrop { background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Admin Passcode Gate -->
+  <div id="admin-gate" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center">
+          <i data-lucide="lock" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h2 class="font-bold text-base text-slate-900">Owner Access</h2>
+          <p class="text-xs text-slate-500">Enter admin passcode to manage Postcardshop</p>
+        </div>
+      </div>
+      <form id="admin-gate-form" class="space-y-3">
+        <input id="admin-passcode-input" type="password" required placeholder="Enter admin passcode" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500" />
+        <p id="admin-gate-error" class="hidden text-xs text-rose-600 font-semibold">Incorrect passcode. Please try again.</p>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">Unlock Admin Panel</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Top Navbar -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div id="site-logo-box" class="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 flex items-center justify-center text-white font-bold shadow-sm shrink-0 overflow-hidden">
+          <i data-lucide="shield" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 id="site-name-display" class="font-extrabold text-base sm:text-lg tracking-tight text-slate-900 truncate">Postcardshop</h1>
+          <p class="text-[11px] text-rose-600 font-semibold truncate">Owner Admin Panel • <span id="db-status-badge">Local Mode</span></p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="admin-lock-btn" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Lock</button>
+        <button id="back-store-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition shadow-sm">
+          <i data-lucide="store" class="w-3.5 h-3.5"></i>
+          <span>Store</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+      <div>
+        <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-rose-600">
+          <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i> Owner Mode
+        </span>
+        <h2 class="text-xl font-extrabold text-slate-900 mt-0.5">Postcardshop Admin Dashboard</h2>
+      </div>
+      <div class="flex flex-wrap gap-2" id="owner-nav-tabs">
+        <button data-owner-tab="upload" class="owner-tab px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-white transition">Template Upload</button>
+        <button data-owner-tab="links" class="owner-tab px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Links (<span id="owner-links-count">0</span>)</button>
+        <button data-owner-tab="payment" class="owner-tab px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Payment Info</button>
+        <button data-owner-tab="users" class="owner-tab px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Users & Notify</button>
+        <button data-owner-tab="site" class="owner-tab px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Site & Privacy</button>
+      </div>
+    </div>
+
+    <!-- Tab 1: Upload & Manage -->
+    <div id="owner-panel-upload" class="owner-panel grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <h3 class="font-bold text-base text-slate-900 flex items-center gap-2"><i data-lucide="upload-cloud" class="w-4 h-4 text-rose-500"></i> Template Upload</h3>
+        <form id="upload-template-form" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Template Title</label>
+            <input id="up-title" type="text" required placeholder="e.g. Sunset Love Letter" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+              <select id="up-category" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"></select>
+            </div>
+            <div id="up-custom-cat-wrap" class="hidden">
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Custom Category</label>
+              <input id="up-custom-cat" type="text" placeholder="e.g. Graduation" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Price (KS)</label>
+              <input id="up-price" type="number" min="0" value="3000" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Discount (%)</label>
+              <input id="up-discount" type="number" min="0" max="99" value="0" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">HTML File (.html)</label>
+            <input id="up-html-file" type="file" accept=".html,.htm" class="w-full text-xs text-slate-600" />
+            <textarea id="up-html-code" rows="3" placeholder="Or paste HTML code here..." class="mt-2 w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Description</label>
+            <textarea id="up-desc" rows="2" placeholder="Short description..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></textarea>
+          </div>
+          <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+            <input id="up-show-edit" type="checkbox" checked class="rounded border-slate-300 text-rose-600" />
+            <span>Show "Edit" button on this template card</span>
+          </label>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">Upload Template</button>
+        </form>
+      </div>
+      <div class="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <h3 class="font-bold text-base text-slate-900">Manage Existing Templates</h3>
+        <div id="owner-templates-list" class="space-y-3 max-h-[600px] overflow-y-auto pr-1"></div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Links -->
+    <div id="owner-panel-links" class="owner-panel hidden bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h3 class="font-bold text-base text-slate-900">Link Requests & Approvals</h3>
+        <div class="inline-flex p-1 rounded-xl bg-slate-100 gap-1">
+          <button data-link-status="Pending" class="link-status-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 shadow-sm">Pending (<span id="cnt-pending">0</span>)</button>
+          <button data-link-status="Approved" class="link-status-tab px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600">Approved (<span id="cnt-approved">0</span>)</button>
+          <button data-link-status="Rejected" class="link-status-tab px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600">Rejected (<span id="cnt-rejected">0</span>)</button>
+        </div>
+      </div>
+      <div id="owner-links-list" class="space-y-3"></div>
+    </div>
+
+    <!-- Tab 3: Payment Info -->
+    <div id="owner-panel-payment" class="owner-panel hidden bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-2xl">
+      <h3 class="font-bold text-base text-slate-900 mb-4">Payment Accounts</h3>
+      <form id="payment-info-form" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-blue-50/60 border border-blue-100">
+          <div><label class="block text-xs font-semibold mb-1">KBZPay Name</label><input id="pay-kpay-name" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white" /></div>
+          <div><label class="block text-xs font-semibold mb-1">KBZPay Phone</label><input id="pay-kpay-phone" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white" /></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-amber-50/60 border border-amber-100">
+          <div><label class="block text-xs font-semibold mb-1">WavePay Name</label><input id="pay-wave-name" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white" /></div>
+          <div><label class="block text-xs font-semibold mb-1">WavePay Phone</label><input id="pay-wave-phone" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white" /></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl bg-rose-50/60 border border-rose-100">
+          <div><label class="block text-xs font-semibold mb-1">AYA Pay Name</label><input id="pay-aya-name" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white" /></div>
+          <div><label class="block text-xs font-semibold mb-1">AYA Pay Phone</label><input id="pay-aya-phone" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white" /></div>
+        </div>
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold">Save Payment Info</button>
+      </form>
+    </div>
+
+    <!-- Tab 4: Users & Notifications -->
+    <div id="owner-panel-users" class="owner-panel hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <h3 class="font-bold text-base text-slate-900">Users (<span id="owner-users-count">0</span>)</h3>
+        <div class="flex gap-2">
+          <input id="ban-gmail-input" type="email" placeholder="Enter Gmail to ban..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+          <button id="ban-gmail-btn" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold">Ban Gmail</button>
+        </div>
+        <div id="owner-users-list" class="space-y-2.5"></div>
+      </div>
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <h3 class="font-bold text-base text-slate-900">Send Notification</h3>
+        <form id="send-notif-form" class="space-y-3">
+          <div><label class="block text-xs font-semibold mb-1">Notification Title</label><input id="notif-title" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+          <div><label class="block text-xs font-semibold mb-1">Message</label><textarea id="notif-message" rows="3" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></textarea></div>
+          <label class="flex items-center gap-2 text-xs font-medium cursor-pointer"><input id="notif-require-accept" type="checkbox" class="rounded border-slate-300 text-rose-600" /><span>Require "Accept" button</span></label>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-semibold">Send Notification</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Tab 5: Site & Privacy -->
+    <div id="owner-panel-site" class="owner-panel hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <h3 class="font-bold text-base text-slate-900">Site & Social Info</h3>
+        <form id="site-info-form" class="space-y-3">
+          <div><label class="block text-xs font-semibold mb-1">Website Name</label><input id="site-name-input" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+          <div><label class="block text-xs font-semibold mb-1">Owner Telegram Link</label><input id="site-tg-owner" type="url" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+          <div><label class="block text-xs font-semibold mb-1">Telegram Channel Link</label><input id="site-tg-channel" type="url" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+          <div><label class="block text-xs font-semibold mb-1">Telegram Bot Link</label><input id="site-tg-bot" type="url" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+          <div><label class="block text-xs font-semibold mb-1">TikTok Link</label><input id="site-tiktok" type="url" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold">Save Site Info</button>
+        </form>
+      </div>
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+        <h3 class="font-bold text-base text-slate-900">Privacy & Policy</h3>
+        <textarea id="owner-privacy-text" rows="6" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></textarea>
+        <button id="save-privacy-btn" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold">Save Privacy & Policy</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Edit Template Info Modal -->
+  <div id="modal-edit-template-info" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between"><h3 class="text-lg font-bold">Edit Template Info</h3><button data-close-modal="modal-edit-template-info" class="p-1 rounded-lg hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+      <form id="edit-template-info-form" class="space-y-3">
+        <input id="eti-id" type="hidden" />
+        <div><label class="block text-xs font-semibold mb-1">Template Title</label><input id="eti-title" type="text" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold mb-1">Price (KS)</label><input id="eti-price" type="number" min="0" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+          <div><label class="block text-xs font-semibold mb-1">Discount (%)</label><input id="eti-discount" type="number" min="0" max="99" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+        </div>
+        <div><label class="block text-xs font-semibold mb-1">Description</label><textarea id="eti-desc" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></textarea></div>
+        <label class="flex items-center gap-2 text-xs font-medium cursor-pointer"><input id="eti-show-edit" type="checkbox" class="rounded border-slate-300 text-rose-600" /><span>Show "Edit" button</span></label>
+        <div class="flex justify-end gap-2 pt-2"><button type="button" data-close-modal="modal-edit-template-info" class="px-4 py-2 rounded-xl bg-slate-100 text-xs font-semibold">Cancel</button><button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">Save Changes</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Receipt Modal -->
+  <div id="modal-receipt" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between"><h3 class="text-lg font-bold">Payment Receipt</h3><button data-close-modal="modal-receipt" class="p-1 rounded-lg hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button></div>
+      <img id="receipt-modal-img" class="w-full rounded-xl border border-slate-200" alt="Receipt" />
+      <div class="flex justify-end"><button data-close-modal="modal-receipt" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">Close</button></div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== CONFIGURE SUPABASE & PASSCODE ====================
+    const ADMIN_PASSCODE = "123456"; // Change this to your own secret passcode!
+    const SUPABASE_URL = "YOUR_SUPABASE_URL"; // e.g. https://xyzcompany.supabase.co
+    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+    const STORAGE_KEY = "epostcardmm_shared_state_v1";
+
+    const useSupabase = SUPABASE_URL && !SUPABASE_URL.startsWith("YOUR_") && window.supabase;
+    const sb = useSupabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+    const $ = (id) => document.getElementById(id);
+
+    // Admin Gate
+    try {
+      if (sessionStorage.getItem("postcardshop_admin_unlocked") === "1") $("admin-gate").classList.add("hidden");
+    } catch (e) {}
+
+    $("admin-gate-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if ($("admin-passcode-input").value === ADMIN_PASSCODE) {
+        try { sessionStorage.setItem("postcardshop_admin_unlocked", "1"); } catch (e) {}
+        $("admin-gate").classList.add("hidden");
+        $("admin-gate-error").classList.add("hidden");
+      } else {
+        $("admin-gate-error").classList.remove("hidden");
+      }
+    });
+    $("admin-lock-btn").addEventListener("click", () => {
+      try { sessionStorage.removeItem("postcardshop_admin_unlocked"); } catch (e) {}
+      $("admin-passcode-input").value = "";
+      $("admin-gate").classList.remove("hidden");
+    });
+
+    const defaultCategories = ["Love & Romantic", "Anniversary", "Birthday", "Wedding", "Invitation", "Gift & Greeting", "Other"];
+    const state = {
+      categories: [...defaultCategories],
+      templates: [],
+      links: [],
+      users: [],
+      notifications: [],
+      paymentInfo: { kpayName: "Postcardshop Official", kpayPhone: "09 777 123 456", waveName: "Postcardshop Official", wavePhone: "09 777 123 456", ayaName: "Postcardshop Official", ayaPhone: "09 777 123 456" },
+      siteInfo: { name: "Postcardshop", ownerTg: "https://t.me/postcardshop", tgChannel: "https://t.me/postcardshop_channel", tgBot: "https://t.me/postcardshop_bot", tiktok: "https://www.tiktok.com/@postcardshop" },
+      privacyText: "We respect your privacy."
+    };
+    let ownerLinkFilter = "Pending";
+
+    function showToast(msg, type = "info") {
+      const colors = { info: "bg-slate-900 text-white", success: "bg-emerald-600 text-white", error: "bg-rose-600 text-white", warn: "bg-amber-500 text-white" };
+      const el = document.createElement("div");
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-semibold ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      $("toast-container").appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    }
+
+    function finalPrice(t) { return Math.round(t.price * (1 - (Number(t.discount) || 0) / 100)); }
+    function formatKS(n) { return Number(n).toLocaleString("en-US") + " KS"; }
+
+    async function loadAllData() {
+      $("db-status-badge").textContent = sb ? "Supabase Cloud" : "Local Mode";
+      if (sb) {
+        const [tRes, lRes, sRes, uRes] = await Promise.all([
+          sb.from("templates").select("*").order("created_at", { ascending: false }),
+          sb.from("links").select("*").order("created_at", { ascending: false }),
+          sb.from("app_settings").select("*").eq("id", 1).single(),
+          sb.from("app_users").select("*").order("created_at", { ascending: false })
+        ]);
+        if (tRes.data) {
+          state.templates = tRes.data.map(r => ({ ...r, showEdit: r.show_edit }));
+          tRes.data.forEach(r => { if (!state.categories.includes(r.category)) state.categories.push(r.category); });
+        }
+        if (lRes.data) state.links = lRes.data.map(r => ({ ...r, templateTitle: r.template_title, userEmail: r.user_email, receipt: r.receipt_url, createdAt: r.created_at, approvedAt: r.approved_at }));
+        if (uRes.data) state.users = uRes.data;
+        if (sRes.data) {
+          const s = sRes.data;
+          state.siteInfo = { name: s.site_name, ownerTg: s.owner_tg, tgChannel: s.tg_channel, tgBot: s.tg_bot, tiktok: s.tiktok };
+          state.paymentInfo = { kpayName: s.kpay_name, kpayPhone: s.kpay_phone, waveName: s.wave_name, wavePhone: s.wave_phone, ayaName: s.aya_name, ayaPhone: s.aya_phone };
+          state.privacyText = s.privacy_text;
+        }
+      } else {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) Object.assign(state, JSON.parse(raw));
+        } catch (e) {}
+      }
+      renderAll();
+    }
+
+    function saveLocal() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function renderAll() {
+      $("site-name-display").textContent = state.siteInfo.name;
+      $("up-category").innerHTML = state.categories.map(c => `<option value="${c}">${c}</option>`).join("") + `<option value="__custom__">+ Custom Category...</option>`;
+      $("owner-templates-list").innerHTML = state.templates.length ? state.templates.map(t => `
+        <div class="p-3.5 rounded-xl border border-slate-200 flex items-center justify-between gap-3 bg-slate-50/50">
+          <div class="min-w-0">
+            <p class="font-bold text-sm text-slate-900 truncate">${t.title}</p>
+            <p class="text-xs text-slate-500">${t.category} • ${formatKS(finalPrice(t))} ${t.showEdit ? '• Editable' : '• Order Only'}</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button data-owner-edit="${t.id}" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold">Edit Info</button>
+            <button data-owner-del="${t.id}" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-600 text-xs font-semibold">Delete</button>
+          </div>
+        </div>
+      `).join("") : `<p class="text-xs text-slate-400 text-center py-8">No templates yet. Upload your first template on the left!</p>`;
+
+      const pending = state.links.filter(l => l.status === "Pending");
+      const approved = state.links.filter(l => l.status === "Approved");
+      const rejected = state.links.filter(l => l.status === "Rejected");
+      $("owner-links-count").textContent = pending.length;
+      $("cnt-pending").textContent = pending.length;
+      $("cnt-approved").textContent = approved.length;
+      $("cnt-rejected").textContent = rejected.length;
+
+      const list = state.links.filter(l => l.status === ownerLinkFilter);
+      const fmtTime = (iso) => {
+        if (!iso) return "—";
+        try { return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return iso; }
+      };
+
+      $("owner-links-list").innerHTML = list.length ? list.map(l => `
+        <div class="p-4 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p class="font-bold text-sm text-slate-900">${l.templateTitle} <span class="text-xs font-normal text-slate-500">(${l.userEmail})</span></p>
+            <p class="text-xs text-slate-500 mt-0.5">ID: ${l.id} • Amount: ${formatKS(l.amount)} • Status: <b>${l.status}</b></p>
+            <p class="text-[11px] text-slate-400 mt-1">Requested: <span class="text-slate-600 font-medium">${fmtTime(l.createdAt || l.created_at)}</span>${l.status === "Approved" && (l.approvedAt || l.approved_at) ? ` • Approved: <span class="text-emerald-600 font-semibold">${fmtTime(l.approvedAt || l.approved_at)}</span>` : ""}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            ${l.receipt ? `<button data-view-receipt="${l.id}" class="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-semibold">Receipt</button>` : ''}
+            ${l.status === "Pending" ? `<button data-approve-link="${l.id}" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold">Approve</button><button data-reject-link="${l.id}" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold">Reject</button>` : ''}
+          </div>
+        </div>
+      `).join("") : `<p class="text-xs text-slate-500 py-6 text-center">No ${ownerLinkFilter.toLowerCase()} links.</p>`;
+
+      $("owner-users-count").textContent = state.users.length;
+      $("owner-users-list").innerHTML = state.users.map(u => `
+        <div class="p-3 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
+          <div><p class="font-bold">${u.name}</p><p class="text-slate-500">${u.email}</p></div>
+          <button data-toggle-ban="${u.email}" class="px-3 py-1.5 rounded-lg font-semibold ${u.banned ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${u.banned ? 'Unban' : 'Ban'}</button>
+        </div>
+      `).join("");
+
+      $("pay-kpay-name").value = state.paymentInfo.kpayName; $("pay-kpay-phone").value = state.paymentInfo.kpayPhone;
+      $("pay-wave-name").value = state.paymentInfo.waveName; $("pay-wave-phone").value = state.paymentInfo.wavePhone;
+      $("pay-aya-name").value = state.paymentInfo.ayaName; $("pay-aya-phone").value = state.paymentInfo.ayaPhone;
+      $("site-name-input").value = state.siteInfo.name; $("site-tg-owner").value = state.siteInfo.ownerTg;
+      $("site-tg-channel").value = state.siteInfo.tgChannel; $("site-tg-bot").value = state.siteInfo.tgBot;
+      $("site-tiktok").value = state.siteInfo.tiktok; $("owner-privacy-text").value = state.privacyText;
+      lucide.createIcons();
+    }
+
+    // Events
+    $("back-store-btn").addEventListener("click", () => { window.location.href = "index.html"; });
+    $("owner-nav-tabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".owner-tab"); if (!btn) return;
+      const tab = btn.getAttribute("data-owner-tab");
+      document.querySelectorAll(".owner-tab").forEach(b => {
+        const a = b === btn;
+        b.classList.toggle("bg-slate-900", a); b.classList.toggle("text-white", a); b.classList.toggle("bg-slate-100", !a); b.classList.toggle("text-slate-700", !a);
+      });
+      document.querySelectorAll(".owner-panel").forEach(p => p.classList.add("hidden"));
+      $(`owner-panel-${tab}`).classList.remove("hidden");
+    });
+
+    $("up-category").addEventListener("change", (e) => $("up-custom-cat-wrap").classList.toggle("hidden", e.target.value !== "__custom__"));
+    $("up-html-file").addEventListener("change", (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader(); r.onload = (ev) => { $("up-html-code").value = ev.target.result; }; r.readAsText(f);
+    });
+
+    $("upload-template-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      let cat = $("up-category").value;
+      if (cat === "__custom__") { cat = $("up-custom-cat").value.trim() || "Other"; if (!state.categories.includes(cat)) state.categories.push(cat); }
+      const item = {
+        id: "tpl-" + Date.now(), title: $("up-title").value.trim(), category: cat,
+        price: Number($("up-price").value) || 0, discount: Number($("up-discount").value) || 0,
+        description: $("up-desc").value.trim() || "Custom HTML template", showEdit: $("up-show-edit").checked,
+        popular: true, html: $("up-html-code").value.trim() || "<h1>Postcard</h1>", comments: []
+      };
+      if (sb) {
+        await sb.from("templates").insert({ id: item.id, title: item.title, category: item.category, price: item.price, discount: item.discount, description: item.description, show_edit: item.showEdit, popular: true, html: item.html, comments: [] });
+      }
+      state.templates.unshift(item); saveLocal(); e.target.reset(); $("up-custom-cat-wrap").classList.add("hidden"); renderAll();
+      showToast("Template uploaded!", "success");
+    });
+
+    $("owner-templates-list").addEventListener("click", async (e) => {
+      const editBtn = e.target.closest("[data-owner-edit]"), delBtn = e.target.closest("[data-owner-del]");
+      if (editBtn) {
+        const t = state.templates.find(x => x.id === editBtn.getAttribute("data-owner-edit")); if (!t) return;
+        $("eti-id").value = t.id; $("eti-title").value = t.title; $("eti-price").value = t.price;
+        $("eti-discount").value = t.discount; $("eti-desc").value = t.description; $("eti-show-edit").checked = t.showEdit;
+        $("modal-edit-template-info").classList.remove("hidden");
+      }
+      if (delBtn) {
+        const id = delBtn.getAttribute("data-owner-del");
+        if (sb) await sb.from("templates").delete().eq("id", id);
+        state.templates = state.templates.filter(x => x.id !== id); saveLocal(); renderAll(); showToast("Template deleted", "info");
+      }
+    });
+
+    $("edit-template-info-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const t = state.templates.find(x => x.id === $("eti-id").value); if (!t) return;
+      t.title = $("eti-title").value.trim(); t.price = Number($("eti-price").value) || 0;
+      t.discount = Number($("eti-discount").value) || 0; t.description = $("eti-desc").value.trim(); t.showEdit = $("eti-show-edit").checked;
+      if (sb) await sb.from("templates").update({ title: t.title, price: t.price, discount: t.discount, description: t.description, show_edit: t.showEdit }).eq("id", t.id);
+      saveLocal(); $("modal-edit-template-info").classList.add("hidden"); renderAll(); showToast("Template updated!", "success");
+    });
+
+    document.querySelectorAll(".link-status-tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        ownerLinkFilter = btn.getAttribute("data-link-status");
+        document.querySelectorAll(".link-status-tab").forEach(b => {
+          const a = b === btn;
+          b.classList.toggle("bg-white", a); b.classList.toggle("text-slate-900", a); b.classList.toggle("shadow-sm", a); b.classList.toggle("text-slate-600", !a);
+        });
+        renderAll();
+      });
+    });
+
+    $("owner-links-list").addEventListener("click", async (e) => {
+      const appBtn = e.target.closest("[data-approve-link]"), rejBtn = e.target.closest("[data-reject-link]"), recBtn = e.target.closest("[data-view-receipt]");
+      if (appBtn) {
+        const l = state.links.find(x => x.id === appBtn.getAttribute("data-approve-link"));
+        if (l) { l.status = "Approved"; l.approvedAt = new Date().toISOString(); if (sb) await sb.from("links").update({ status: "Approved", approved_at: l.approvedAt }).eq("id", l.id); saveLocal(); renderAll(); showToast("Link approved!", "success"); }
+      }
+      if (rejBtn) {
+        const l = state.links.find(x => x.id === rejBtn.getAttribute("data-reject-link"));
+        if (l) { l.status = "Rejected"; if (sb) await sb.from("links").update({ status: "Rejected" }).eq("id", l.id); saveLocal(); renderAll(); showToast("Link rejected", "warn"); }
+      }
+      if (recBtn) {
+        const l = state.links.find(x => x.id === recBtn.getAttribute("data-view-receipt"));
+        if (l && l.receipt) { $("receipt-modal-img").src = l.receipt; $("modal-receipt").classList.remove("hidden"); }
+      }
+    });
+
+    $("payment-info-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      state.paymentInfo = { kpayName: $("pay-kpay-name").value.trim(), kpayPhone: $("pay-kpay-phone").value.trim(), waveName: $("pay-wave-name").value.trim(), wavePhone: $("pay-wave-phone").value.trim(), ayaName: $("pay-aya-name").value.trim(), ayaPhone: $("pay-aya-phone").value.trim() };
+      if (sb) await sb.from("app_settings").update({ kpay_name: state.paymentInfo.kpayName, kpay_phone: state.paymentInfo.kpayPhone, wave_name: state.paymentInfo.waveName, wave_phone: state.paymentInfo.wavePhone, aya_name: state.paymentInfo.ayaName, aya_phone: state.paymentInfo.ayaPhone }).eq("id", 1);
+      saveLocal(); showToast("Payment Info saved!", "success");
+    });
+
+    $("ban-gmail-btn").addEventListener("click", async () => {
+      const email = $("ban-gmail-input").value.trim(); if (!email) return;
+      const u = state.users.find(x => x.email.toLowerCase() === email.toLowerCase());
+      if (u) u.banned = true; else state.users.push({ name: email.split("@")[0], email, banned: true });
+      if (sb) await sb.from("app_users").upsert({ email, name: email.split("@")[0], banned: true });
+      $("ban-gmail-input").value = ""; saveLocal(); renderAll(); showToast(`${email} banned.`, "warn");
+    });
+
+    $("owner-users-list").addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-toggle-ban]"); if (!btn) return;
+      const u = state.users.find(x => x.email === btn.getAttribute("data-toggle-ban"));
+      if (u) { u.banned = !u.banned; if (sb) await sb.from("app_users").update({ banned: u.banned }).eq("email", u.email); saveLocal(); renderAll(); }
+    });
+
+    $("send-notif-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const n = { id: "n-" + Date.now(), title: $("notif-title").value.trim(), message: $("notif-message").value.trim(), requireAccept: $("notif-require-accept").checked };
+      if (sb) await sb.from("notifications").insert({ id: n.id, title: n.title, message: n.message, require_accept: n.requireAccept });
+      state.notifications.unshift(n); saveLocal(); e.target.reset(); showToast("Notification sent!", "success");
+    });
+
+    $("site-info-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      state.siteInfo = { name: $("site-name-input").value.trim() || "Postcardshop", ownerTg: $("site-tg-owner").value.trim(), tgChannel: $("site-tg-channel").value.trim(), tgBot: $("site-tg-bot").value.trim(), tiktok: $("site-tiktok").value.trim() };
+      if (sb) await sb.from("app_settings").update({ site_name: state.siteInfo.name, owner_tg: state.siteInfo.ownerTg, tg_channel: state.siteInfo.tgChannel, tg_bot: state.siteInfo.tgBot, tiktok: state.siteInfo.tiktok }).eq("id", 1);
+      saveLocal(); renderAll(); showToast("Site Info saved!", "success");
+    });
+
+    $("save-privacy-btn").addEventListener("click", async () => {
+      state.privacyText = $("owner-privacy-text").value.trim();
+      if (sb) await sb.from("app_settings").update({ privacy_text: state.privacyText }).eq("id", 1);
+      saveLocal(); showToast("Privacy & Policy saved!", "success");
+    });
+
+    document.addEventListener("click", (e) => { const c = e.target.closest("[data-close-modal]"); if (c) $(c.getAttribute("data-close-modal")).classList.add("hidden"); });
+    loadAllData();
+  </script>
+</body>
+</html>

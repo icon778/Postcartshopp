@@ -1,0 +1,1798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Postcardshop — Template Store</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #060913;
+      color: #f8fafc;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .modal-backdrop {
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(8px);
+    }
+    @keyframes floatShowcase {
+      0%, 100% { transform: perspective(1200px) rotateY(-10deg) rotateX(4deg) translateY(0px); }
+      50% { transform: perspective(1200px) rotateY(-6deg) rotateX(1deg) translateY(-10px); }
+    }
+    .showcase-card-3d {
+      animation: floatShowcase 5.5s ease-in-out infinite;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+    }
+    @keyframes slideUpFade {
+      from { opacity: 0; transform: translateY(18px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .slide-up-enter {
+      animation: slideUpFade 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes cardSwap {
+      0% { opacity: 0; transform: perspective(1200px) translateX(48px) rotateY(-16deg) scale(0.92); }
+      100% { opacity: 1; transform: perspective(1200px) translateX(0) rotateY(-10deg) rotateX(4deg) scale(1); }
+    }
+    .card-swap-enter {
+      animation: cardSwap 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-rose-500 selection:text-white">
+
+  <!-- Shared Card Viewer (for /card/:id or ?card=:id or View Card) -->
+  <div id="shared-card-viewer" class="hidden fixed inset-0 z-[90] bg-[#060913] flex flex-col">
+    <button id="close-shared-viewer-btn" class="hidden fixed top-4 right-4 z-[95] px-3.5 py-2 rounded-full bg-slate-900/85 hover:bg-slate-900 border border-white/20 text-white text-xs font-semibold shadow-lg backdrop-blur">
+      Close Preview
+    </button>
+    <div id="shared-card-status" class="hidden flex-1 flex items-center justify-center p-6">
+      <div class="max-w-md w-full rounded-3xl bg-[#0d1326] border border-white/15 p-8 text-center space-y-4 shadow-2xl">
+        <div id="shared-card-status-icon" class="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center mx-auto text-2xl">💌</div>
+        <h2 id="shared-card-status-title" class="text-lg font-bold text-white">Loading Card...</h2>
+        <p id="shared-card-status-msg" class="text-sm text-slate-300 leading-relaxed">Please wait a moment.</p>
+        <button id="shared-card-back-btn" type="button" class="hidden inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition">Back to Postcardshop</button>
+      </div>
+    </div>
+    <iframe id="shared-card-iframe" class="flex-1 w-full border-0 bg-white" sandbox="allow-scripts"></iframe>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navbar (Dark Glass) -->
+  <header class="sticky top-0 z-40 bg-[#060913]/85 backdrop-blur-xl border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div id="site-logo-box" class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 flex items-center justify-center text-white font-bold shadow-lg shadow-rose-500/20 shrink-0 overflow-hidden">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 id="site-name-display" class="font-extrabold text-base sm:text-lg tracking-tight text-white truncate">Postcardshop</h1>
+          <p class="text-[11px] text-slate-400 font-medium truncate" data-i18n="store_subtitle">Template Store</p>
+        </div>
+      </div>
+
+      <!-- Center Quick Nav (Desktop) -->
+      <nav class="hidden md:flex items-center gap-6 text-xs font-medium text-slate-300">
+        <button id="nav-all-btn" class="hover:text-white transition">Templates</button>
+        <button id="quick-owner-info-btn" class="hover:text-white transition" data-i18n="owner_info">Owner Info</button>
+        <button id="quick-privacy-btn" class="hover:text-white transition" data-i18n="privacy_policy">Privacy & Policy</button>
+      </nav>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <button id="lang-toggle-btn" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-semibold text-slate-200 transition">
+          <span>🌐</span>
+          <span id="lang-label">ENG</span>
+        </button>
+
+        <div class="relative" id="user-menu-wrapper">
+          <button id="auth-btn" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 text-xs font-semibold transition">
+            <i data-lucide="mail" class="w-3.5 h-3.5"></i>
+            <span id="auth-btn-label" data-i18n="gmail_login">Gmail Login</span>
+          </button>
+
+          <!-- User Dropdown -->
+          <div id="user-dropdown" class="hidden absolute right-0 mt-2 w-60 bg-slate-900 rounded-2xl shadow-2xl border border-white/15 py-2 z-50 text-slate-200">
+            <div class="px-4 py-2.5 border-b border-white/10">
+              <p id="dropdown-user-name" class="text-sm font-bold text-white truncate">User</p>
+              <p id="dropdown-user-email" class="text-xs text-slate-400 truncate">user@gmail.com</p>
+            </div>
+            <button data-menu-action="profile" class="w-full px-4 py-2 text-left text-sm hover:bg-white/5 flex items-center gap-2.5">
+              <i data-lucide="user" class="w-4 h-4 text-slate-400"></i>
+              <span data-i18n="my_profile">My Profile</span>
+            </button>
+            <button data-menu-action="notifications" class="w-full px-4 py-2 text-left text-sm hover:bg-white/5 flex items-center justify-between">
+              <span class="flex items-center gap-2.5">
+                <i data-lucide="bell" class="w-4 h-4 text-slate-400"></i>
+                <span data-i18n="notifications">Notifications</span>
+              </span>
+              <span id="badge-notif" class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-500/20 text-rose-300">0</span>
+            </button>
+            <button data-menu-action="links" class="w-full px-4 py-2 text-left text-sm hover:bg-white/5 flex items-center justify-between">
+              <span class="flex items-center gap-2.5">
+                <i data-lucide="link" class="w-4 h-4 text-slate-400"></i>
+                <span data-i18n="my_link">My Link</span>
+              </span>
+              <span id="badge-links" class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-white/10 text-slate-300">0</span>
+            </button>
+            <button data-menu-action="drafts" class="w-full px-4 py-2 text-left text-sm hover:bg-white/5 flex items-center justify-between">
+              <span class="flex items-center gap-2.5">
+                <i data-lucide="file-edit" class="w-4 h-4 text-slate-400"></i>
+                <span data-i18n="my_draft">My Draft</span>
+              </span>
+              <span id="badge-drafts" class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-white/10 text-slate-300">0</span>
+            </button>
+            <button data-menu-action="messages" class="w-full px-4 py-2 text-left text-sm hover:bg-white/5 flex items-center justify-between">
+              <span class="flex items-center gap-2.5">
+                <i data-lucide="message-square" class="w-4 h-4 text-slate-400"></i>
+                <span data-i18n="my_message">My Message</span>
+              </span>
+              <span id="badge-messages" class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-white/10 text-slate-300">0</span>
+            </button>
+            <div class="my-1 border-t border-white/10"></div>
+            <button data-menu-action="owner-info" class="w-full px-4 py-2 text-left text-sm hover:bg-white/5 flex items-center gap-2.5">
+              <i data-lucide="info" class="w-4 h-4 text-slate-400"></i>
+              <span data-i18n="owner_info">Owner Info</span>
+            </button>
+            <button data-menu-action="privacy" class="w-full px-4 py-2 text-left text-sm hover:bg-white/5 flex items-center gap-2.5">
+              <i data-lucide="shield-check" class="w-4 h-4 text-slate-400"></i>
+              <span data-i18n="privacy_policy">Privacy & Policy</span>
+            </button>
+            <div class="my-1 border-t border-white/10"></div>
+            <button data-menu-action="logout" class="w-full px-4 py-2 text-left text-sm text-rose-400 hover:bg-rose-500/10 flex items-center gap-2.5 font-medium">
+              <i data-lucide="log-out" class="w-4 h-4"></i>
+              <span data-i18n="log_out">Log Out</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-6">
+
+    <!-- Filter & Search Bar (Dark Glass) -->
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <div id="type-tabs" class="inline-flex p-1 rounded-xl bg-white/5 border border-white/10 gap-1">
+          <button data-type="all" class="type-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-950 shadow-sm transition">All (<span id="count-all">0</span>)</button>
+          <button data-type="order" class="type-tab px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">Order Only (<span id="count-order">0</span>)</button>
+          <button data-type="editable" class="type-tab px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">Editable (<span id="count-editable">0</span>)</button>
+          <button data-type="popular" class="type-tab px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">Popular</button>
+        </div>
+
+        <div id="category-pills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
+      </div>
+
+      <div class="w-full lg:w-64 relative shrink-0">
+        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+        <input id="search-input" type="text" placeholder="Search templates..." class="w-full pl-9 pr-4 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-xs placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-rose-500/50" />
+      </div>
+    </div>
+
+    <!-- Dark Luxury Template List -->
+    <section id="templates-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-white/10 py-5 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+      <p><span id="footer-site-name" class="font-bold text-slate-300">Postcardshop</span> — Template Store</p>
+      <div class="flex items-center gap-4">
+        <button id="footer-owner-btn" class="hover:text-slate-200 transition">Owner Info</button>
+        <button id="footer-privacy-btn" class="hover:text-slate-200 transition">Privacy & Policy</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ================= MODALS (Clean Light Cards over Dark Backdrop) ================= -->
+
+  <!-- 1. Gmail Login Modal -->
+  <div id="modal-login" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 text-slate-900">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Gmail Login</h3>
+        <button data-close-modal="modal-login" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p class="text-xs text-slate-500">Sign in with your Gmail to save drafts, request links, and post comments.</p>
+      <form id="login-form" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Display Name</label>
+          <input id="login-name" type="text" required placeholder="e.g. Su Su" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Gmail Address</label>
+          <input id="login-email" type="email" required placeholder="example@gmail.com" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">Continue with Gmail</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. Live Preview Modal -->
+  <div id="modal-preview" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-6 text-slate-900">
+    <div class="bg-white rounded-2xl max-w-5xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h3 id="preview-title" class="font-bold text-base text-slate-900 truncate">Live Preview</h3>
+          <p id="preview-meta" class="text-xs text-slate-500"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="preview-edit-btn" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"><i data-lucide="pencil" class="w-3.5 h-3.5"></i> Edit & Get Link</button>
+          <button id="preview-order-btn" class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">Order Now</button>
+          <button data-close-modal="modal-preview" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Close</button>
+        </div>
+      </div>
+      <div class="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12">
+        <div class="lg:col-span-8 bg-slate-100 p-4 flex items-center justify-center min-h-[380px]">
+          <iframe id="preview-iframe" class="w-full h-[460px] rounded-xl bg-white shadow border border-slate-200" sandbox="allow-scripts"></iframe>
+        </div>
+        <div class="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-slate-200 p-4 flex flex-col">
+          <h4 class="font-bold text-sm text-slate-900 mb-3 flex items-center gap-1.5">
+            <i data-lucide="message-circle" class="w-4 h-4 text-rose-500"></i> Comments
+          </h4>
+          <div id="preview-comments-list" class="flex-1 space-y-2.5 overflow-y-auto max-h-72 mb-3"></div>
+          <form id="post-comment-form" class="flex gap-2">
+            <input id="comment-input" type="text" placeholder="Write a comment..." required class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+            <button type="submit" class="px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">Post</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Direct Visual Card Editor Modal (No Code UI, Step-by-Step + Tap-to-Edit) -->
+  <div id="modal-edit-html" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-2 sm:p-5 text-slate-900">
+    <div class="bg-white rounded-2xl max-w-6xl w-full h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 sm:px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <h3 id="edit-html-title" class="font-bold text-base text-slate-900 truncate">Customize Card</h3>
+          <p class="text-xs text-slate-500">Tap directly on the card or edit step-by-step below.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="edit-save-draft-btn" class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-semibold">Save Draft</button>
+          <button id="edit-generate-link-btn" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">Generate Link</button>
+          <button data-close-modal="modal-edit-html" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Close</button>
+        </div>
+      </div>
+
+      <!-- Hidden internal HTML buffer -->
+      <textarea id="edit-html-textarea" class="hidden"></textarea>
+
+      <div class="flex-1 flex flex-col lg:grid lg:grid-cols-12 min-h-0">
+        <!-- Live Preview (Top on mobile with generous height, Right on desktop) -->
+        <div class="lg:col-span-7 lg:order-2 flex-1 flex flex-col bg-slate-100 min-h-[340px] sm:min-h-[400px]">
+          <div class="px-3 sm:px-4 py-2 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+            <span class="text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5">
+              <i data-lucide="eye" class="w-3.5 h-3.5 text-rose-500"></i> Live Card
+            </span>
+            <div class="flex items-center gap-1.5">
+              <button id="preview-fit-btn" type="button" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 border border-slate-200">
+                <i data-lucide="maximize-2" class="w-3 h-3"></i> <span id="preview-fit-label">Fit: ON</span>
+              </button>
+              <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-[11px] font-semibold">
+                <button id="preview-tap-edit-btn" type="button" class="px-2.5 py-1 rounded-md bg-rose-600 text-white inline-flex items-center gap-1 transition">
+                  <i data-lucide="pencil" class="w-3 h-3"></i> Tap to Edit
+                </button>
+                <button id="preview-interact-btn" type="button" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 transition">
+                  <i data-lucide="hand" class="w-3 h-3"></i> Test Card
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="flex-1 p-2 sm:p-3 min-h-0 overflow-hidden flex items-center justify-center">
+            <iframe id="edit-html-iframe" class="w-full h-full rounded-xl bg-white shadow border border-slate-200" sandbox="allow-scripts allow-same-origin"></iframe>
+          </div>
+        </div>
+
+        <!-- Step-by-Step Direct Editor (Compact bottom on mobile, Left on desktop) -->
+        <div class="lg:col-span-5 lg:order-1 flex flex-col border-t lg:border-t-0 lg:border-r border-slate-200 bg-slate-50 min-h-0 max-h-[36vh] lg:max-h-none shrink-0">
+          <div class="px-3 sm:px-4 py-2 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+            <div id="easy-edit-filter-tabs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px] font-semibold">
+              <button type="button" data-easy-tab="all" class="easy-tab-btn px-2.5 py-1 rounded-lg bg-slate-900 text-white inline-flex items-center gap-1 shrink-0"><i data-lucide="sparkles" class="w-3 h-3"></i> All</button>
+              <button type="button" data-easy-tab="text" class="easy-tab-btn px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 inline-flex items-center gap-1 shrink-0"><i data-lucide="type" class="w-3 h-3"></i> Text</button>
+              <button type="button" data-easy-tab="passcode" class="easy-tab-btn px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 inline-flex items-center gap-1 shrink-0"><i data-lucide="key-round" class="w-3 h-3"></i> Passcode</button>
+              <button type="button" data-easy-tab="music" class="easy-tab-btn px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 inline-flex items-center gap-1 shrink-0"><i data-lucide="music" class="w-3 h-3"></i> Music</button>
+              <button type="button" data-easy-tab="image" class="easy-tab-btn px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 inline-flex items-center gap-1 shrink-0"><i data-lucide="image" class="w-3 h-3"></i> Photo</button>
+            </div>
+            <button id="easy-rescan-btn" type="button" title="Refresh fields" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 shrink-0"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i></button>
+          </div>
+
+          <!-- Step-by-Step Active Field + Prev/Next -->
+          <div id="easy-edit-fields" class="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3"></div>
+
+          <div id="easy-step-nav" class="px-4 py-2.5 bg-white border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+            <button id="easy-prev-step-btn" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i> Prev
+            </button>
+            <span id="easy-step-counter" class="text-xs font-bold text-slate-600">1 / 1</span>
+            <button id="easy-next-step-btn" type="button" class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1">
+              Next <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Order via Telegram Modal -->
+  <div id="modal-order-tg" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 text-slate-900">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Order via Telegram</h3>
+        <button data-close-modal="modal-order-tg" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p id="order-tg-template-name" class="text-xs font-semibold text-rose-600"></p>
+      <form id="order-tg-form" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Names / Date / Custom Notes</label>
+          <textarea id="order-tg-notes" rows="4" required placeholder="Enter recipient name, date, and custom message..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" data-close-modal="modal-order-tg" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center gap-1.5">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i> Message Owner on Telegram
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 5. Payment & Receipt Modal -->
+  <div id="modal-payment" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 text-slate-900">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Payment & Receipt</h3>
+        <button data-close-modal="modal-payment" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="payment-amount-banner" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800"></div>
+      <div id="payment-accounts-display" class="space-y-2 text-xs"></div>
+      <form id="payment-submit-form" class="space-y-3 pt-2 border-t border-slate-100">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Upload Payment Receipt / Screenshot</label>
+          <input id="payment-slip-file" type="file" accept="image/*" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700" />
+          <img id="payment-slip-preview" class="hidden mt-2 max-h-40 rounded-xl border border-slate-200 object-contain" alt="Payment Slip Preview" />
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" data-close-modal="modal-payment" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Submit & Request Approval</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 6. Link Ready & QR Code Generator Modal -->
+  <div id="modal-link-qr" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 text-slate-900">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Link Ready</h3>
+        <button data-close-modal="modal-link-qr" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p class="text-xs text-slate-600">Your customized card link is ready to share.</p>
+      <div class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-100 border border-slate-200">
+        <input id="ready-link-url" type="text" readonly class="flex-1 bg-transparent text-xs font-mono text-slate-800 focus:outline-none" />
+        <button id="copy-ready-link-btn" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold">Copy Link</button>
+        <button id="open-ready-card-btn" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold">View Card</button>
+      </div>
+
+      <div class="pt-3 border-t border-slate-200 space-y-3">
+        <h4 class="font-bold text-sm text-slate-900">QR Code Generator</h4>
+        <div class="flex flex-wrap items-center gap-2">
+          <button data-qr-shape="square" class="qr-shape-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white">Square</button>
+          <button data-qr-shape="heart" class="qr-shape-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">Heart</button>
+          <button data-qr-shape="blur" class="qr-shape-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">Blur Photo</button>
+          <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 ml-auto">
+            <span>QR Color:</span>
+            <input id="qr-color-picker" type="color" value="#e11d48" class="w-7 h-7 rounded cursor-pointer border-0" />
+          </label>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <label class="font-semibold text-slate-700">Blur Background Photo:</label>
+          <input id="qr-bg-upload" type="file" accept="image/*" class="text-xs text-slate-600 max-w-[200px]" />
+          <button id="qr-bg-clear" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold">Clear</button>
+        </div>
+        <div class="flex flex-col items-center justify-center p-4 bg-slate-50 rounded-2xl border border-slate-200">
+          <canvas id="qr-output-canvas" width="260" height="260" class="rounded-xl shadow-sm bg-white"></canvas>
+          <div id="qr-hidden-source" class="hidden"></div>
+        </div>
+        <button id="download-qr-btn" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Download QR PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. Generic Info Modal -->
+  <div id="modal-generic" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4 text-slate-900">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between shrink-0">
+        <h3 id="generic-modal-title" class="text-lg font-bold text-slate-900">Info</h3>
+        <button data-close-modal="modal-generic" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="generic-modal-body" class="flex-1 overflow-y-auto space-y-3 text-sm text-slate-700"></div>
+      <div id="generic-modal-footer" class="shrink-0 flex justify-end gap-2 pt-2 border-t border-slate-100"></div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "YOUR_SUPABASE_URL";
+    const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+    const useSupabase = SUPABASE_URL && !SUPABASE_URL.startsWith("YOUR_") && window.supabase;
+    const sb = useSupabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+    const STORAGE_KEY = "epostcardmm_shared_state_v1";
+    const $ = (id) => document.getElementById(id);
+
+    const i18n = {
+      en: {
+        store_subtitle: "Template Store",
+        gmail_login: "Gmail Login",
+        my_profile: "My Profile",
+        notifications: "Notifications",
+        my_link: "My Link",
+        my_draft: "My Draft",
+        my_message: "My Message",
+        owner_info: "Owner Info",
+        privacy_policy: "Privacy & Policy",
+        log_out: "Log Out"
+      },
+      mm: {
+        store_subtitle: "Template စတိုး",
+        gmail_login: "Gmail ဖြင့်ဝင်ရန်",
+        my_profile: "ကိုယ်ရေးအချက်အလက်",
+        notifications: "အသိပေးချက်များ",
+        my_link: "ကျွန်ုပ်၏ Link များ",
+        my_draft: "သိမ်းထားသော Draft များ",
+        my_message: "အော်ဒါစာများ",
+        owner_info: "ဆိုဒ်ပိုင်ရှင် အချက်အလက်",
+        privacy_policy: "စည်းမျဉ်းနှင့် မူဝါဒ",
+        log_out: "ထွက်ရန်"
+      }
+    };
+
+    const makeCardHtml = (bg, accent, emoji, heading, sub, body) => `<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:${bg};font-family:sans-serif;padding:18px;box-sizing:border-box;}
+.card{background:rgba(255,255,255,0.94);backdrop-filter:blur(10px);border-radius:22px;padding:28px;max-width:400px;width:100%;text-align:center;box-shadow:0 20px 45px rgba(0,0,0,0.14);border:2px solid ${accent};}
+.emoji{font-size:44px;margin-bottom:10px;}
+h1{color:${accent};margin:0 0 8px;font-size:24px;}
+.sub{color:#64748b;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:14px;}
+p{color:#334155;font-size:14px;line-height:1.6;margin:0;}
+</style></head><body><div class="card"><div class="emoji">${emoji}</div><div class="sub">${sub}</div><h1>${heading}</h1><p>${body}</p></div></body></html>`;
+
+    const state = {
+      lang: "en",
+      user: { loggedIn: false, name: "Guest", email: "" },
+      activeType: "all",
+      activeCategory: "All",
+      searchQuery: "",
+      categories: ["Love & Romantic", "Anniversary", "Birthday", "Wedding", "Invitation", "Gift & Greeting", "Other"],
+      templates: [
+        {
+          id: "tpl-1", title: "Golden Rose Love Letter", category: "Love & Romantic", price: 3000, discount: 20,
+          description: "Romantic rose-gold digital love letter with animated card styling.", showEdit: true, popular: true,
+          emoji: "🌹", glow: ["#e11d48", "#f59e0b"],
+          html: makeCardHtml("linear-gradient(135deg,#ffe4e6,#fecdd3)", "#e11d48", "🌹", "For My Favorite Person", "Love & Romantic", "Every moment with you feels like a warm sunrise. Thank you for being my everything."),
+          comments: [{ author: "May Thu", text: "So pretty and easy to edit!" }]
+        },
+        {
+          id: "tpl-2", title: "Forever Us Anniversary", category: "Anniversary", price: 4500, discount: 0,
+          description: "Elegant milestone celebration postcard for couples.", showEdit: true, popular: true,
+          emoji: "🥂", glow: ["#d97706", "#fb7185"],
+          html: makeCardHtml("linear-gradient(135deg,#fef3c7,#fde68a)", "#d97706", "🥂", "Happy Anniversary!", "365 Days Together", "Cheers to another year of laughter, adventures, and growing together."),
+          comments: []
+        },
+        {
+          id: "tpl-3", title: "Neon Confetti Birthday", category: "Birthday", price: 2500, discount: 10,
+          description: "Bright and cheerful birthday wish card with editable message.", showEdit: true, popular: true,
+          emoji: "🎂", glow: ["#4f46e5", "#06b6d4"],
+          html: makeCardHtml("linear-gradient(135deg,#e0e7ff,#c7d2fe)", "#4f46e5", "🎂", "Happy Birthday!", "Make A Wish", "Wishing you endless joy, good health, and a year full of unforgettable memories!"),
+          comments: []
+        },
+        {
+          id: "tpl-4", title: "Royal Gold Wedding Invite", category: "Wedding", price: 8000, discount: 15,
+          description: "Custom luxury wedding e-invitation prepared by our design team.", showEdit: false, popular: true,
+          emoji: "💍", glow: ["#059669", "#10b981"],
+          html: makeCardHtml("linear-gradient(135deg,#ecfdf5,#d1fae5)", "#059669", "💍", "Aung & Su Wedding", "Save The Date", "Together with our families, we joyfully invite you to celebrate our wedding day."),
+          comments: []
+        },
+        {
+          id: "tpl-5", title: "Minimalist Party Invitation", category: "Invitation", price: 3500, discount: 0,
+          description: "Clean modern invite for dinners, gatherings, and launch parties.", showEdit: true, popular: false,
+          emoji: "✨", glow: ["#3b82f6", "#8b5cf6"],
+          html: makeCardHtml("linear-gradient(135deg,#f1f5f9,#e2e8f0)", "#0f172a", "✨", "You Are Invited", "Evening Gathering", "Join us this Saturday at 7:00 PM for good food, music, and great company."),
+          comments: []
+        },
+        {
+          id: "tpl-6", title: "Cherry Blossom Greeting", category: "Gift & Greeting", price: 2000, discount: 0,
+          description: "Warm thank-you and greeting postcard for friends and family.", showEdit: true, popular: false,
+          emoji: "🌸", glow: ["#db2777", "#f43f5e"],
+          html: makeCardHtml("linear-gradient(135deg,#fdf2f8,#fce7f3)", "#db2777", "🌸", "Thinking of You", "Warm Greetings", "Sending you a little sunshine and a big thank you for always being there."),
+          comments: []
+        }
+      ],
+      paymentInfo: { kpayName: "Postcardshop Official", kpayPhone: "09 777 123 456", waveName: "Postcardshop Official", wavePhone: "09 777 123 456", ayaName: "Postcardshop Official", ayaPhone: "09 777 123 456" },
+      siteInfo: { name: "Postcardshop", logoUrl: "", ownerTg: "https://t.me/postcardshop", tgChannel: "https://t.me/postcardshop_channel", tgBot: "https://t.me/postcardshop_bot", tiktok: "https://www.tiktok.com/@postcardshop" },
+      telegramInfo: { orderLink: "https://t.me/postcardshop" },
+      privacyText: "We respect your privacy. Uploaded payment receipts and customized postcard links are used solely to verify orders and host your digital cards securely.",
+      links: [], drafts: [], messages: [],
+      notifications: [{ id: "n1", title: "Welcome to Postcardshop", message: "Explore editable HTML postcards and generate custom QR codes instantly!", requireAccept: false, read: false }],
+      users: [{ name: "May Thu", email: "maythu@gmail.com", banned: false }],
+      currentTemplateId: null, pendingHtmlForPayment: "", activeReadyLinkId: null,
+      qrState: { shape: "square", color: "#e11d48", bgImg: null }
+    };
+
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        ["categories","templates","paymentInfo","siteInfo","telegramInfo","privacyText","links","notifications","users"].forEach(k => {
+          if (parsed[k] !== undefined) state[k] = parsed[k];
+        });
+      }
+    } catch (e) {}
+
+    function persistShared() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          categories: state.categories, templates: state.templates, paymentInfo: state.paymentInfo,
+          siteInfo: state.siteInfo, telegramInfo: state.telegramInfo, privacyText: state.privacyText,
+          links: state.links, notifications: state.notifications, users: state.users
+        }));
+      } catch (e) {}
+    }
+
+    function showToast(msg, type = "info") {
+      const colors = { info: "bg-slate-800 text-white border border-white/15", success: "bg-emerald-600 text-white", error: "bg-rose-600 text-white", warn: "bg-amber-500 text-white" };
+      const el = document.createElement("div");
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-semibold ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      $("toast-container").appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    function openModal(id) { $(id).classList.remove("hidden"); }
+    function closeModal(id) { $(id).classList.add("hidden"); }
+    function finalPrice(t) { return Math.round(t.price * (1 - (Number(t.discount) || 0) / 100)); }
+    function formatKS(n) { return Number(n).toLocaleString("en-US") + " KS"; }
+    function formatDateTime(iso) {
+      if (!iso) return "—";
+      try { return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }); } catch (e) { return iso; }
+    }
+
+    function requireLogin() {
+      if (!state.user.loggedIn) {
+        openModal("modal-login");
+        showToast("Please login with Gmail first.", "warn");
+        return false;
+      }
+      return true;
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast("Copied!", "success")).catch(() => fallbackCopy(text));
+      } else { fallbackCopy(text); }
+    }
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); showToast("Copied!", "success"); } catch (e) { showToast("Copy failed", "error"); }
+      ta.remove();
+    }
+
+    // ==================== LIST RENDERING ====================
+    const defaultPalettes = [
+      ["#e11d48", "#f59e0b"], ["#d97706", "#fb7185"], ["#4f46e5", "#06b6d4"],
+      ["#059669", "#10b981"], ["#3b82f6", "#8b5cf6"], ["#db2777", "#f43f5e"]
+    ];
+
+    function getFilteredTemplates() {
+      return state.templates.filter(t => {
+        if (state.activeType === "order" && t.showEdit) return false;
+        if (state.activeType === "editable" && !t.showEdit) return false;
+        if (state.activeType === "popular" && !t.popular) return false;
+        if (state.activeCategory !== "All" && t.category !== state.activeCategory) return false;
+        if (state.searchQuery) {
+          const q = state.searchQuery.toLowerCase();
+          return t.title.toLowerCase().includes(q) || t.category.toLowerCase().includes(q) || t.description.toLowerCase().includes(q);
+        }
+        return true;
+      });
+    }
+
+    function renderTemplateList() {
+      const list = getFilteredTemplates();
+      $("count-all").textContent = state.templates.length;
+      $("count-order").textContent = state.templates.filter(t => !t.showEdit).length;
+      $("count-editable").textContent = state.templates.filter(t => t.showEdit).length;
+
+      const container = $("templates-list");
+      if (!list.length) {
+        container.innerHTML = `<div class="col-span-full py-16 text-center rounded-3xl bg-white/5 border border-white/10 text-slate-400 text-sm">No templates found matching your filter.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map((t, idx) => {
+        const fp = finalPrice(t);
+        const hasDiscount = Number(t.discount) > 0;
+        const pal = t.glow || defaultPalettes[idx % defaultPalettes.length];
+        return `
+          <div class="group relative rounded-3xl bg-gradient-to-br from-[#0d1326] to-[#070a14] border border-white/10 hover:border-white/25 shadow-2xl overflow-hidden flex flex-col transition-all duration-300 hover:-translate-y-1">
+            <!-- Subtle Glow -->
+            <div class="pointer-events-none absolute -top-16 -right-16 w-44 h-44 rounded-full blur-3xl opacity-30 group-hover:opacity-50 transition-opacity" style="background: radial-gradient(circle, ${pal[0]}, transparent 70%);"></div>
+
+            <!-- Full Preview Box -->
+            <div class="relative h-64 bg-[#080c18] overflow-hidden border-b border-white/10 p-3">
+              <div class="w-full h-full rounded-2xl overflow-hidden bg-white shadow-lg">
+                <iframe class="w-[140%] h-[140%] scale-[0.715] origin-top-left pointer-events-none border-0" sandbox="" srcdoc="${t.html.replace(/"/g, '&quot;')}"></iframe>
+              </div>
+              <div class="absolute top-5 left-5 flex gap-1.5">
+                <span class="px-2.5 py-1 rounded-full bg-slate-950/80 backdrop-blur border border-white/15 text-[11px] font-semibold text-white">${t.category}</span>
+                ${hasDiscount ? `<span class="px-2.5 py-1 rounded-full bg-rose-600 text-[11px] font-bold text-white shadow">-${t.discount}%</span>` : ''}
+              </div>
+              <button data-preview-id="${t.id}" class="absolute bottom-5 right-5 px-3 py-1.5 rounded-full bg-slate-950/85 hover:bg-slate-900 border border-white/15 text-white text-xs font-semibold backdrop-blur inline-flex items-center gap-1.5 shadow-lg transition">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i> Live Preview
+              </button>
+            </div>
+
+            <!-- Card Details -->
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4 relative z-10">
+              <div>
+                <div class="flex items-start justify-between gap-3">
+                  <h3 class="font-bold text-base text-white leading-snug">${t.title}</h3>
+                  <div class="text-right shrink-0">
+                    <div class="font-extrabold text-sm text-rose-400">${formatKS(fp)}</div>
+                    ${hasDiscount ? `<div class="text-[11px] text-slate-500 line-through">${formatKS(t.price)}</div>` : ''}
+                  </div>
+                </div>
+                <p class="text-xs text-slate-400 mt-1.5 line-clamp-2 leading-relaxed">${t.description}</p>
+              </div>
+              <div class="flex items-center gap-2 pt-3 border-t border-white/10">
+                ${t.showEdit ? `<button data-edit-id="${t.id}" class="flex-1 py-2.5 rounded-full bg-gradient-to-r from-rose-500 to-amber-500 hover:brightness-110 text-white text-xs font-bold shadow-lg shadow-rose-500/20 transition inline-flex items-center justify-center gap-1.5"><i data-lucide="pencil" class="w-3.5 h-3.5"></i> Edit & Get Link</button>` : ''}
+                <button data-order-id="${t.id}" class="${t.showEdit ? 'px-4' : 'flex-1'} py-2.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold transition">Order Now</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+      lucide.createIcons();
+    }
+
+    function renderCategories() {
+      const cats = ["All", ...state.categories];
+      $("category-pills").innerHTML = cats.map(c => {
+        const active = state.activeCategory === c;
+        return `<button data-cat="${c}" class="cat-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition ${active ? 'bg-rose-600 text-white shadow-sm shadow-rose-500/30' : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'}">${c}</button>`;
+      }).join("");
+    }
+
+    function applyLanguage() {
+      const dict = i18n[state.lang];
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const k = el.getAttribute("data-i18n");
+        if (dict[k]) el.textContent = dict[k];
+      });
+      $("lang-label").textContent = state.lang === "en" ? "ENG" : "MM";
+    }
+
+    function updateHeader() {
+      $("site-name-display").textContent = state.siteInfo.name;
+      $("footer-site-name").textContent = state.siteInfo.name;
+      if (state.siteInfo.logoUrl) {
+        $("site-logo-box").innerHTML = `<img src="${state.siteInfo.logoUrl}" class="w-full h-full object-cover" alt="Logo" />`;
+      } else {
+        $("site-logo-box").innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i>`;
+      }
+      if (state.user.loggedIn) {
+        const initial = (state.user.name || state.user.email || "U").charAt(0).toUpperCase();
+        $("auth-btn").className = "inline-flex items-center justify-center w-9 h-9 rounded-full bg-gradient-to-br from-rose-500 to-amber-500 text-white text-sm font-extrabold shadow-lg shadow-rose-500/25 transition";
+        $("auth-btn").innerHTML = `<span id="auth-btn-label">${initial}</span>`;
+        $("dropdown-user-name").textContent = state.user.name;
+        $("dropdown-user-email").textContent = state.user.email;
+      } else {
+        $("auth-btn").innerHTML = `<i data-lucide="mail" class="w-3.5 h-3.5"></i><span id="auth-btn-label" data-i18n="gmail_login">${i18n[state.lang].gmail_login}</span>`;
+        $("auth-btn").className = "inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 text-xs font-semibold transition";
+        $("auth-btn-label").textContent = i18n[state.lang].gmail_login;
+      }
+      $("badge-notif").textContent = state.notifications.filter(n => !n.read).length;
+      $("badge-links").textContent = state.links.length;
+      $("badge-drafts").textContent = state.drafts.length;
+      $("badge-messages").textContent = state.messages.length;
+      lucide.createIcons();
+    }
+
+    // ==================== MODALS ====================
+    function openPreviewModal(id) {
+      const t = state.templates.find(x => x.id === id);
+      if (!t) return;
+      state.currentTemplateId = id;
+      $("preview-title").textContent = t.title;
+      $("preview-meta").textContent = `${t.category} • ${formatKS(finalPrice(t))}`;
+      $("preview-iframe").srcdoc = t.html;
+      $("preview-edit-btn").classList.toggle("hidden", !t.showEdit);
+      $("preview-comments-list").innerHTML = t.comments.length
+        ? t.comments.map(c => `<div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs"><p class="font-bold text-slate-800">${c.author}</p><p class="text-slate-600 mt-0.5">${c.text}</p></div>`).join("")
+        : `<p class="text-xs text-slate-400">No comments yet. Be the first!</p>`;
+      openModal("modal-preview");
+    }
+
+    let easyEditTab = "all";
+    let easyDetectedItems = [];
+    let easyCurrentStep = 0;
+    let previewTapMode = true;
+    let previewFitMode = true;
+
+    function togglePreviewFit() {
+      previewFitMode = !previewFitMode;
+      $("preview-fit-label").textContent = previewFitMode ? "Fit: ON" : "Fit: 100%";
+      try {
+        $("edit-html-iframe").contentWindow.postMessage({ type: "easy-fit", fit: previewFitMode }, "*");
+      } catch (e) {}
+    }
+
+    function escapeHtmlAttr(str) {
+      return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function setPreviewTapMode(tapOn) {
+      previewTapMode = tapOn;
+      $("preview-tap-edit-btn").classList.toggle("bg-rose-600", tapOn);
+      $("preview-tap-edit-btn").classList.toggle("text-white", tapOn);
+      $("preview-tap-edit-btn").classList.toggle("text-slate-600", !tapOn);
+      $("preview-interact-btn").classList.toggle("bg-slate-900", !tapOn);
+      $("preview-interact-btn").classList.toggle("text-white", !tapOn);
+      $("preview-interact-btn").classList.toggle("text-slate-600", tapOn);
+      try {
+        $("edit-html-iframe").contentWindow.postMessage({ type: "easy-mode", tapMode: previewTapMode }, "*");
+      } catch (e) {}
+    }
+
+    function getActiveEasyItem() {
+      const visible = getVisibleEasyItems();
+      if (!visible.length) return null;
+      const pos = Math.min(Math.max(easyCurrentStep, 0), visible.length - 1);
+      return visible[pos] ? visible[pos].item : null;
+    }
+
+    function buildPreviewWithBridge(rawHtml) {
+      const activeItem = getActiveEasyItem();
+      const initHighlightJson = activeItem ? JSON.stringify({
+        kind: activeItem.kind,
+        subType: activeItem.subType || "",
+        nodeIndex: activeItem.nodeIndex ?? -1,
+        placeholderIndex: activeItem.placeholderIndex ?? -1
+      }) : "null";
+
+      const bridge = `<script data-editor-bridge="true">
+        (function() {
+          var tapMode = ${previewTapMode ? "true" : "false"};
+          var lastHl = null;
+          function clearHl() {
+            if (lastHl) {
+              lastHl.style.outline = "";
+              lastHl.style.outlineOffset = "";
+              lastHl.style.boxShadow = "";
+            }
+            lastHl = null;
+          }
+          function getTextNodes() {
+            var list = [];
+            var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+              acceptNode: function(n) {
+                var p = n.parentElement;
+                if (!p) return NodeFilter.FILTER_REJECT;
+                var t = p.tagName.toLowerCase();
+                if (["script","style","noscript","svg","textarea"].indexOf(t) !== -1) return NodeFilter.FILTER_REJECT;
+                if (!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+                return NodeFilter.FILTER_ACCEPT;
+              }
+            });
+            var node;
+            while ((node = w.nextNode())) list.push(node);
+            return list;
+          }
+          function revealElementScreen(el) {
+            if (!el) return;
+            var cur = el;
+            while (cur && cur !== document.body && cur !== document.documentElement) {
+              var cs = window.getComputedStyle(cur);
+              var isHidden = cs.display === "none" || cur.classList.contains("hidden") || cur.classList.contains("d-none") || cur.style.display === "none";
+              if (isHidden) {
+                var parent = cur.parentElement;
+                if (parent && parent !== document.body) {
+                  Array.prototype.slice.call(parent.children).forEach(function(sib) {
+                    if (sib !== cur && sib.tagName && !["SCRIPT","STYLE"].includes(sib.tagName)) {
+                      var scs = window.getComputedStyle(sib);
+                      if (scs.display !== "none" && (sib.id || sib.className)) {
+                        sib.setAttribute("data-bridge-prev-disp", sib.style.display || "");
+                        sib.style.display = "none";
+                      }
+                    }
+                  });
+                }
+                cur.classList.remove("hidden", "d-none");
+                cur.style.display = cur.getAttribute("data-bridge-orig-disp") || (cs.display === "none" ? "flex" : cs.display);
+              }
+              if (cs.visibility === "hidden") cur.style.visibility = "visible";
+              if (cs.opacity === "0") cur.style.opacity = "1";
+              cur = cur.parentElement;
+            }
+          }
+          function applyHighlight(d) {
+            clearHl();
+            if (!d) return;
+            var el = null;
+            if (d.subType === "node" && d.nodeIndex >= 0) {
+              var nodes = getTextNodes();
+              if (nodes[d.nodeIndex]) el = nodes[d.nodeIndex].parentElement;
+            } else if (d.subType === "placeholder" && d.placeholderIndex >= 0) {
+              var els = document.querySelectorAll("input[placeholder], textarea[placeholder]");
+              if (els[d.placeholderIndex]) el = els[d.placeholderIndex];
+            } else if (d.kind === "image") {
+              var imgs = document.querySelectorAll("img");
+              if (imgs[0]) el = imgs[0];
+            }
+            if (el) {
+              revealElementScreen(el);
+              lastHl = el;
+              el.style.outline = "3px solid #e11d48";
+              el.style.outlineOffset = "3px";
+              el.style.boxShadow = "0 0 0 6px rgba(225, 29, 72, 0.16)";
+              try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+            }
+          }
+          window.addEventListener("message", function(ev) {
+            var d = ev.data || {};
+            if (d.type === "easy-mode") { tapMode = !!d.tapMode; if (!tapMode) clearHl(); }
+            if (d.type === "easy-fit") { applyFit(!!d.fit); }
+            if (d.type === "easy-highlight") { applyHighlight(d); }
+            if (d.type === "easy-live-patch") {
+              if (d.subType === "node" && d.nodeIndex >= 0) {
+                var nodes = getTextNodes();
+                if (nodes[d.nodeIndex]) {
+                  nodes[d.nodeIndex].nodeValue = d.value;
+                  applyHighlight(d);
+                }
+              } else if (d.subType === "placeholder" && d.placeholderIndex >= 0) {
+                var els = document.querySelectorAll("input[placeholder], textarea[placeholder]");
+                if (els[d.placeholderIndex]) {
+                  els[d.placeholderIndex].setAttribute("placeholder", d.value);
+                  applyHighlight(d);
+                }
+              } else if (d.kind === "image") {
+                var imgs = document.querySelectorAll("img");
+                if (imgs[0]) imgs[0].setAttribute("src", d.value);
+              }
+            }
+          });
+          document.addEventListener("click", function(e) {
+            if (!tapMode) return;
+            var target = e.target;
+            if (!target || target === document.body || target === document.documentElement) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (target.tagName && target.tagName.toLowerCase() === "img") {
+              window.parent.postMessage({ type: "easy-select", kind: "image", value: target.getAttribute("src") || "" }, "*");
+              return;
+            }
+            if (target.hasAttribute && target.hasAttribute("placeholder")) {
+              var pEls = Array.prototype.slice.call(document.querySelectorAll("input[placeholder], textarea[placeholder]"));
+              var pIdx = pEls.indexOf(target);
+              if (pIdx !== -1) {
+                window.parent.postMessage({ type: "easy-select", kind: "text", subType: "placeholder", placeholderIndex: pIdx }, "*");
+                return;
+              }
+            }
+            var nodes = getTextNodes();
+            for (var i = 0; i < nodes.length; i++) {
+              if (nodes[i].parentElement === target || target.contains(nodes[i])) {
+                window.parent.postMessage({ type: "easy-select", kind: "text", subType: "node", nodeIndex: i }, "*");
+                return;
+              }
+            }
+          }, true);
+          function applyFit(on) {
+            try {
+              document.documentElement.style.zoom = on ? "0.72" : "1";
+              document.body.style.overflowY = "auto";
+              document.body.style.minHeight = "100%";
+            } catch (e) {}
+          }
+          applyFit(${previewFitMode ? "true" : "false"});
+          var initHl = ${initHighlightJson};
+          if (initHl) {
+            setTimeout(function() { applyHighlight(initHl); }, 80);
+          }
+        })();
+      <\/script>`;
+      if (rawHtml.includes("</body>")) return rawHtml.replace("</body>", bridge + "</body>");
+      return rawHtml + bridge;
+    }
+
+    function updatePreviewIframe(html) {
+      $("edit-html-iframe").srcdoc = buildPreviewWithBridge(html);
+    }
+
+    function scanHtmlForEasyFields(html) {
+      const items = [];
+      const seenPass = new Set();
+      const seenAudio = new Set();
+      const seenImg = new Set();
+
+      const passRegexes = [
+        /(?:const|let|var)\s+([a-zA-Z0-9_]*(?:pass|pin|code|secret|pwd|key|answer|num)[a-zA-Z0-9_]*)\s*=\s*(["'`])([^"'`\n]{1,32})\2/gi,
+        /(?:const|let|var)\s+([a-zA-Z0-9_]*(?:pass|pin|code|secret|pwd|num)[a-zA-Z0-9_]*)\s*=\s*(\d{2,12})\b/gi,
+        /(?:===|==)\s*(["'`])([0-9]{3,10}|[a-zA-Z0-9_]{3,16})\1/g
+      ];
+      passRegexes.forEach((rx, rIdx) => {
+        let m;
+        while ((m = rx.exec(html)) !== null) {
+          const val = rIdx === 2 ? m[2] : m[3] || m[2];
+          const name = rIdx === 2 ? "Secret Passcode" : m[1];
+          const fullMatch = m[0];
+          if (!val || val.length > 32) continue;
+          const key = name + "::" + val + "::" + m.index;
+          if (!seenPass.has(key)) {
+            seenPass.add(key);
+            items.push({ kind: "passcode", label: name, value: val, fullMatch, matchIndex: m.index });
+          }
+        }
+      });
+
+      const audioRegexes = [
+        /<(?:audio|source)[^>]+src=["']([^"']+)["']/gi,
+        /new\s+Audio\s*\(\s*(["'`])([^"'`]+)\1\s*\)/gi,
+        /(["'`])((?:https?:\/\/|data:audio\/)[^"'`\s]+\.(?:mp3|m4a|wav|ogg|aac)(?:\?[^"'`\s]*)?)\1/gi
+      ];
+      audioRegexes.forEach((rx, rIdx) => {
+        let m;
+        while ((m = rx.exec(html)) !== null) {
+          const url = rIdx === 0 ? m[1] : m[2];
+          if (!url || seenAudio.has(url)) continue;
+          seenAudio.add(url);
+          items.push({ kind: "music", label: "Background Music / Song", value: url });
+        }
+      });
+
+      const imgRegexes = [
+        /<img[^>]+src=["']([^"']+)["']/gi,
+        /url\(\s*["']?((?:https?:\/\/|data:image\/)[^"')\s]+)["']?\s*\)/gi
+      ];
+      imgRegexes.forEach((rx) => {
+        let m;
+        while ((m = rx.exec(html)) !== null) {
+          const url = m[1];
+          if (!url || seenImg.has(url)) continue;
+          seenImg.add(url);
+          items.push({ kind: "image", label: "Card Image / Photo", value: url });
+        }
+      });
+
+      try {
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const titleEl = doc.querySelector("title");
+        if (titleEl && titleEl.textContent.trim()) {
+          items.push({ kind: "text", subType: "title", label: "Page Title", value: titleEl.textContent.trim() });
+        }
+        const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, {
+          acceptNode(node) {
+            const p = node.parentElement;
+            if (!p) return NodeFilter.FILTER_REJECT;
+            const tag = p.tagName.toLowerCase();
+            if (["script", "style", "noscript", "svg", "textarea"].includes(tag)) return NodeFilter.FILTER_REJECT;
+            if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+            return NodeFilter.FILTER_ACCEPT;
+          }
+        });
+        let textIdx = 0;
+        let node;
+        while ((node = walker.nextNode())) {
+          const txt = node.nodeValue.trim();
+          const tag = node.parentElement ? node.parentElement.tagName.toLowerCase() : "text";
+          const friendlyTag = tag === "h1" ? "Main Heading" : tag === "h2" || tag === "h3" ? "Subheading" : tag === "button" ? "Button Label" : tag === "p" ? "Message / Paragraph" : "Text";
+          items.push({ kind: "text", subType: "node", nodeIndex: textIdx, label: friendlyTag, value: txt });
+          textIdx++;
+        }
+        doc.querySelectorAll("input[placeholder], textarea[placeholder]").forEach((el, pIdx) => {
+          const ph = el.getAttribute("placeholder");
+          if (ph && ph.trim()) {
+            items.push({ kind: "text", subType: "placeholder", placeholderIndex: pIdx, label: "Input Placeholder", value: ph });
+          }
+        });
+      } catch (e) {}
+
+      return items;
+    }
+
+    function applyEasyFieldUpdate(itemIdx, newVal) {
+      const item = easyDetectedItems[itemIdx];
+      if (!item) return;
+      let html = $("edit-html-textarea").value;
+
+      if (item.kind === "passcode") {
+        const oldFull = item.fullMatch;
+        const idx = html.indexOf(oldFull);
+        if (idx !== -1) {
+          const updatedFull = oldFull.replace(item.value, newVal);
+          html = html.slice(0, idx) + updatedFull + html.slice(idx + oldFull.length);
+          item.fullMatch = updatedFull;
+          item.value = newVal;
+        }
+      } else if (item.kind === "music" || item.kind === "image") {
+        if (item.value && html.includes(item.value)) {
+          html = html.split(item.value).join(newVal);
+          item.value = newVal;
+        }
+      } else if (item.kind === "text") {
+        try {
+          const doc = new DOMParser().parseFromString(html, "text/html");
+          if (item.subType === "title") {
+            const tEl = doc.querySelector("title");
+            if (tEl) tEl.textContent = newVal;
+          } else if (item.subType === "placeholder") {
+            const els = doc.querySelectorAll("input[placeholder], textarea[placeholder]");
+            if (els[item.placeholderIndex]) els[item.placeholderIndex].setAttribute("placeholder", newVal);
+          } else if (item.subType === "node") {
+            const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, {
+              acceptNode(node) {
+                const p = node.parentElement;
+                if (!p) return NodeFilter.FILTER_REJECT;
+                const tag = p.tagName.toLowerCase();
+                if (["script", "style", "noscript", "svg", "textarea"].includes(tag)) return NodeFilter.FILTER_REJECT;
+                if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+                return NodeFilter.FILTER_ACCEPT;
+              }
+            });
+            let idx = 0;
+            let node;
+            while ((node = walker.nextNode())) {
+              if (idx === item.nodeIndex) {
+                node.nodeValue = newVal;
+                break;
+              }
+              idx++;
+            }
+          }
+          html = "<!DOCTYPE html>\n" + doc.documentElement.outerHTML;
+          item.value = newVal;
+        } catch (e) {}
+      }
+
+      $("edit-html-textarea").value = html;
+      if (item.kind === "text" && (item.subType === "node" || item.subType === "placeholder")) {
+        try {
+          $("edit-html-iframe").contentWindow.postMessage({
+            type: "easy-live-patch",
+            kind: item.kind,
+            subType: item.subType,
+            nodeIndex: item.nodeIndex ?? -1,
+            placeholderIndex: item.placeholderIndex ?? -1,
+            value: newVal
+          }, "*");
+          return;
+        } catch (e) {}
+      }
+      updatePreviewIframe(html);
+    }
+
+    function getVisibleEasyItems() {
+      return easyDetectedItems
+        .map((item, idx) => ({ item, idx }))
+        .filter(({ item }) => easyEditTab === "all" || item.kind === easyEditTab);
+    }
+
+    function highlightItemInPreview(item) {
+      if (!item) return;
+      try {
+        $("edit-html-iframe").contentWindow.postMessage({
+          type: "easy-highlight",
+          kind: item.kind,
+          subType: item.subType,
+          nodeIndex: item.nodeIndex,
+          placeholderIndex: item.placeholderIndex
+        }, "*");
+      } catch (e) {}
+    }
+
+    function renderEasyStepEditor(rescan = false) {
+      if (rescan) easyDetectedItems = scanHtmlForEasyFields($("edit-html-textarea").value);
+      const visible = getVisibleEasyItems();
+      const container = $("easy-edit-fields");
+
+      if (!visible.length) {
+        $("easy-step-counter").textContent = "0 / 0";
+        container.innerHTML = `<div class="p-6 rounded-2xl bg-white border border-slate-200 text-center space-y-2">
+          <p class="text-xs font-semibold text-slate-600">No ${easyEditTab === "all" ? "editable" : easyEditTab} items found in this card.</p>
+        </div>`;
+        return;
+      }
+
+      if (easyCurrentStep >= visible.length) easyCurrentStep = visible.length - 1;
+      if (easyCurrentStep < 0) easyCurrentStep = 0;
+
+      const { item, idx } = visible[easyCurrentStep];
+      $("easy-step-counter").textContent = `${easyCurrentStep + 1} / ${visible.length}`;
+
+      const metaMap = {
+        passcode: { icon: "key-round", color: "bg-amber-100 text-amber-700", badge: "Passcode / PIN" },
+        music: { icon: "music", color: "bg-violet-100 text-violet-700", badge: "Music / Song" },
+        image: { icon: "image", color: "bg-sky-100 text-sky-700", badge: "Photo / Image" },
+        text: { icon: "type", color: "bg-rose-100 text-rose-700", badge: "Text" }
+      };
+      const m = metaMap[item.kind] || metaMap.text;
+      const isLong = item.kind === "text" && item.value.length > 48;
+
+      container.innerHTML = `
+        <div class="p-4 rounded-2xl bg-white border-2 border-rose-500/30 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-9 h-9 rounded-xl ${m.color} flex items-center justify-center shrink-0">
+                <i data-lucide="${m.icon}" class="w-4 h-4"></i>
+              </span>
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-slate-900 truncate">${escapeHtmlAttr(item.label)}</p>
+                <p class="text-[11px] text-slate-400">${m.badge}</p>
+              </div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 text-[10px] font-bold">Editing #${easyCurrentStep + 1}</span>
+          </div>
+          ${isLong
+            ? `<textarea data-easy-idx="${idx}" rows="3" class="easy-field-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500">${escapeHtmlAttr(item.value)}</textarea>`
+            : `<input data-easy-idx="${idx}" type="text" value="${escapeHtmlAttr(item.value)}" class="easy-field-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500" />`
+          }
+          ${item.kind === "music" ? `
+            <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 text-xs font-semibold cursor-pointer">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i> Upload MP3 / Audio
+              <input type="file" accept="audio/*" data-easy-upload-idx="${idx}" class="hidden easy-media-upload" />
+            </label>
+          ` : ""}
+          ${item.kind === "image" ? `
+            <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-semibold cursor-pointer">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i> Upload Photo
+              <input type="file" accept="image/*" data-easy-upload-idx="${idx}" class="hidden easy-media-upload" />
+            </label>
+          ` : ""}
+        </div>
+
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 pb-0.5">
+          ${visible.map((v, pos) => `
+            <button type="button" data-jump-step="${pos}" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border shrink-0 transition ${pos === easyCurrentStep ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'}">
+              ${pos + 1}
+            </button>
+          `).join("")}
+        </div>
+      `;
+
+      lucide.createIcons();
+      highlightItemInPreview(item);
+    }
+
+    function openEditHtmlModal(id, customHtml = null) {
+      const t = state.templates.find(x => x.id === id);
+      if (!t) return;
+      state.currentTemplateId = id;
+      const html = customHtml || t.html;
+      $("edit-html-title").textContent = `Customize — ${t.title}`;
+      $("edit-html-textarea").value = html;
+      easyEditTab = "all";
+      easyCurrentStep = 0;
+      document.querySelectorAll(".easy-tab-btn").forEach(b => {
+        const a = b.getAttribute("data-easy-tab") === "all";
+        b.classList.toggle("bg-slate-900", a); b.classList.toggle("text-white", a);
+        b.classList.toggle("bg-slate-100", !a); b.classList.toggle("text-slate-700", !a);
+      });
+      setPreviewTapMode(true);
+      updatePreviewIframe(html);
+      renderEasyStepEditor(true);
+      openModal("modal-edit-html");
+      lucide.createIcons();
+    }
+
+    function openOrderTgModal(id) {
+      const t = state.templates.find(x => x.id === id);
+      if (!t) return;
+      state.currentTemplateId = id;
+      $("order-tg-template-name").textContent = `Template: ${t.title} (${formatKS(finalPrice(t))})`;
+      $("order-tg-notes").value = "";
+      openModal("modal-order-tg");
+    }
+
+    function openPaymentModal(id, html) {
+      const t = state.templates.find(x => x.id === id);
+      if (!t) return;
+      state.currentTemplateId = id;
+      state.pendingHtmlForPayment = html;
+      $("payment-amount-banner").textContent = `Total Payment: ${formatKS(finalPrice(t))} for "${t.title}"`;
+      $("payment-accounts-display").innerHTML = `
+        <div class="p-3 rounded-xl bg-blue-50 border border-blue-100 flex justify-between items-center">
+          <div><span class="font-bold text-blue-900">KBZPay (Kpay):</span> ${state.paymentInfo.kpayName} (${state.paymentInfo.kpayPhone})</div>
+          <button type="button" data-copy-val="${state.paymentInfo.kpayPhone}" class="px-2 py-1 rounded bg-white text-blue-700 font-semibold border border-blue-200">Copy</button>
+        </div>
+        <div class="p-3 rounded-xl bg-amber-50 border border-amber-100 flex justify-between items-center">
+          <div><span class="font-bold text-amber-900">WavePay:</span> ${state.paymentInfo.waveName} (${state.paymentInfo.wavePhone})</div>
+          <button type="button" data-copy-val="${state.paymentInfo.wavePhone}" class="px-2 py-1 rounded bg-white text-amber-700 font-semibold border border-amber-200">Copy</button>
+        </div>
+        <div class="p-3 rounded-xl bg-rose-50 border border-rose-100 flex justify-between items-center">
+          <div><span class="font-bold text-rose-900">AYA Pay:</span> ${state.paymentInfo.ayaName} (${state.paymentInfo.ayaPhone})</div>
+          <button type="button" data-copy-val="${state.paymentInfo.ayaPhone}" class="px-2 py-1 rounded bg-white text-rose-700 font-semibold border border-rose-200">Copy</button>
+        </div>
+      `;
+      $("payment-slip-file").value = "";
+      $("payment-slip-preview").classList.add("hidden");
+      openModal("modal-payment");
+    }
+
+    function openLinkQrModal(linkId) {
+      const link = state.links.find(l => l.id === linkId);
+      if (!link) return;
+      state.activeReadyLinkId = linkId;
+      $("ready-link-url").value = link.url;
+      openModal("modal-link-qr");
+      renderQrCanvas();
+    }
+
+    function renderQrCanvas() {
+      const url = $("ready-link-url").value || "https://epost.cards/";
+      const canvas = $("qr-output-canvas");
+      const ctx = canvas.getContext("2d");
+      const size = canvas.width;
+      ctx.clearRect(0, 0, size, size);
+      if (state.qrState.shape === "blur" && state.qrState.bgImg) {
+        ctx.save(); ctx.filter = "blur(6px) brightness(0.85)"; ctx.drawImage(state.qrState.bgImg, 0, 0, size, size); ctx.restore();
+      } else {
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, size, size);
+      }
+      const hidden = $("qr-hidden-source");
+      hidden.innerHTML = "";
+      if (typeof QRCode !== "undefined") {
+        new QRCode(hidden, { text: url, width: 200, height: 200, colorDark: state.qrState.color, colorLight: "rgba(255,255,255,0)", correctLevel: QRCode.CorrectLevel.H });
+        setTimeout(() => {
+          const qrCanvas = hidden.querySelector("canvas");
+          if (!qrCanvas) return;
+          ctx.save();
+          if (state.qrState.shape === "heart") {
+            ctx.beginPath();
+            const cx = size / 2, cy = size / 2 + 12, s = size * 0.42;
+            ctx.moveTo(cx, cy + s * 0.7);
+            ctx.bezierCurveTo(cx - s * 1.4, cy - s * 0.2, cx - s * 0.7, cy - s * 1.15, cx, cy - s * 0.45);
+            ctx.bezierCurveTo(cx + s * 0.7, cy - s * 1.15, cx + s * 1.4, cy - s * 0.2, cx, cy + s * 0.7);
+            ctx.closePath(); ctx.fillStyle = "rgba(255,255,255,0.92)"; ctx.fill(); ctx.clip();
+            ctx.drawImage(qrCanvas, 35, 35, size - 70, size - 70);
+          } else {
+            ctx.fillStyle = "rgba(255,255,255,0.88)"; ctx.fillRect(20, 20, size - 40, size - 40);
+            ctx.drawImage(qrCanvas, 30, 30, size - 60, size - 60);
+          }
+          ctx.restore();
+        }, 40);
+      }
+    }
+
+    function openGenericModal(type) {
+      const title = $("generic-modal-title"), body = $("generic-modal-body"), footer = $("generic-modal-footer");
+      footer.innerHTML = `<button data-close-modal="modal-generic" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">Close</button>`;
+      if (type === "profile") {
+        title.textContent = "My Profile";
+        body.innerHTML = `<div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1"><p><b>Name:</b> ${state.user.name}</p><p><b>Gmail:</b> ${state.user.email}</p><p><b>Links:</b> ${state.links.length}</p><p><b>Drafts:</b> ${state.drafts.length}</p></div>`;
+      } else if (type === "links") {
+        title.textContent = "My Link";
+        const renderMyLinks = () => {
+          body.innerHTML = state.links.length ? state.links.map(l => `
+            <div class="p-3.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="font-bold text-slate-900 truncate">${l.templateTitle}</p>
+                <p class="text-xs text-slate-600 mt-0.5">Status: <span class="font-semibold ${l.status === "Approved" ? "text-emerald-600" : l.status === "Rejected" ? "text-rose-600" : "text-amber-600"}">${l.status}</span></p>
+                <p class="text-[11px] text-slate-400 mt-0.5">Requested: ${formatDateTime(l.createdAt)}</p>
+                ${l.status === "Approved" && l.approvedAt ? `<p class="text-[11px] text-emerald-600 font-semibold">Approved: ${formatDateTime(l.approvedAt)}</p>` : ""}
+              </div>
+              <button data-open-qr-id="${l.id}" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold shrink-0">Open QR</button>
+            </div>
+          `).join("") : `<p class="text-xs text-slate-500 text-center py-6">No links generated yet.</p>`;
+        };
+        renderMyLinks();
+        if (sb && state.user.loggedIn && state.user.email) {
+          sb.from("links").select("*").eq("user_email", state.user.email).order("created_at", { ascending: false }).then(({ data }) => {
+            if (data) {
+              const baseOrigin = (window.location.origin && window.location.origin !== "null") ? window.location.origin : "https://cardshop-two.vercel.app";
+              state.links = data.map(l => ({
+                id: l.id, templateId: l.template_id, templateTitle: l.template_title,
+                userEmail: l.user_email, amount: l.amount, status: l.status,
+                receipt: l.receipt_url, html: l.html, createdAt: l.created_at || "", approvedAt: l.approved_at || "",
+                url: `${baseOrigin}/card/${l.id}`
+              }));
+              persistShared();
+              renderMyLinks();
+            }
+          });
+        }
+      } else if (type === "drafts") {
+        title.textContent = "My Draft";
+        body.innerHTML = state.drafts.length ? state.drafts.map(d => `<div class="p-3.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2"><div><p class="font-bold text-slate-900">${d.templateTitle}</p><p class="text-xs text-slate-500">Saved ${d.savedAt}</p></div><button data-resume-draft="${d.id}" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold">Edit Draft</button></div>`).join("") : `<p class="text-xs text-slate-500 text-center py-6">No drafts saved yet.</p>`;
+      } else if (type === "messages") {
+        title.textContent = "My Message";
+        body.innerHTML = state.messages.length ? state.messages.map(m => `<div class="p-3.5 rounded-xl border border-slate-200 space-y-1"><p class="font-bold text-slate-900 text-xs">${m.templateTitle} • ${m.date}</p><p class="text-xs text-slate-600">${m.notes}</p></div>`).join("") : `<p class="text-xs text-slate-500 text-center py-6">No order messages yet.</p>`;
+      } else if (type === "notifications") {
+        title.textContent = "Notifications";
+        body.innerHTML = state.notifications.length ? state.notifications.map(n => `<div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2"><p class="font-bold text-slate-900">${n.title}</p><p class="text-xs text-slate-600">${n.message}</p>${n.requireAccept && !n.read ? `<button data-accept-notif="${n.id}" class="px-3 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold">Accept</button>` : ''}</div>`).join("") : `<p class="text-xs text-slate-500 text-center py-6">No notifications yet.</p>`;
+      } else if (type === "owner-info") {
+        title.textContent = "Owner Info";
+        body.innerHTML = `<div class="space-y-2.5 text-xs"><a href="${state.siteInfo.ownerTg}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-sky-50 border border-sky-100 text-sky-900 font-semibold"><span>Owner Telegram</span><span>Open ↗</span></a><a href="${state.siteInfo.tgChannel}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-sky-50 border border-sky-100 text-sky-900 font-semibold"><span>Telegram Channel</span><span>Open ↗</span></a><a href="${state.siteInfo.tgBot}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-sky-50 border border-sky-100 text-sky-900 font-semibold"><span>Telegram Bot</span><span>Open ↗</span></a><a href="${state.siteInfo.tiktok}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between p-3 rounded-xl bg-slate-100 border border-slate-200 text-slate-900 font-semibold"><span>TikTok</span><span>Open ↗</span></a></div>`;
+      } else if (type === "privacy") {
+        title.textContent = "Privacy & Policy";
+        body.innerHTML = `<p class="text-sm leading-relaxed text-slate-600">${state.privacyText}</p>`;
+        footer.innerHTML = `<button data-close-modal="modal-generic" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold">I Accept & Continue</button>`;
+      }
+      openModal("modal-generic");
+    }
+
+    // ==================== EVENTS ====================
+    $("lang-toggle-btn").addEventListener("click", () => { state.lang = state.lang === "en" ? "mm" : "en"; applyLanguage(); updateHeader(); });
+    function triggerDirectGoogleLogin() {
+      const hasRealClientId = GOOGLE_CLIENT_ID && !GOOGLE_CLIENT_ID.startsWith("YOUR_");
+      if (hasRealClientId) {
+        const redirectUri = window.location.origin + window.location.pathname;
+        const authUrl = "https://accounts.google.com/o/oauth2/v2/auth"
+          + "?client_id=" + encodeURIComponent(GOOGLE_CLIENT_ID)
+          + "&redirect_uri=" + encodeURIComponent(redirectUri)
+          + "&response_type=token"
+          + "&scope=" + encodeURIComponent("openid email profile")
+          + "&prompt=select_account";
+        window.location.href = authUrl;
+      } else {
+        openModal("modal-login");
+      }
+    }
+
+    $("auth-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!state.user.loggedIn) openModal("modal-login");
+      else $("user-dropdown").classList.toggle("hidden");
+    });
+
+    const GOOGLE_CLIENT_ID = "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com";
+    const USER_SESSION_KEY = "epostcardmm_user_session_v1";
+
+    try {
+      const savedUser = localStorage.getItem(USER_SESSION_KEY);
+      if (savedUser) {
+        const u = JSON.parse(savedUser);
+        if (u && u.loggedIn && u.email) state.user = u;
+      }
+    } catch (e) {}
+
+    function completeUserLogin(name, email, picture = "") {
+      if (state.users.find(u => u.email.toLowerCase() === email.toLowerCase() && u.banned)) {
+        showToast("This Gmail account has been banned.", "error");
+        return;
+      }
+      state.user = { loggedIn: true, name, email, picture };
+      try { localStorage.setItem(USER_SESSION_KEY, JSON.stringify(state.user)); } catch (e) {}
+      if (!state.users.some(u => u.email.toLowerCase() === email.toLowerCase())) {
+        state.users.push({ name, email, banned: false });
+        persistShared();
+      }
+      if (sb) {
+        sb.from("app_users").upsert({ email, name, banned: false }).then(() => {});
+      }
+      closeModal("modal-login");
+      updateHeader();
+      showToast("Gmail Login successful!", "success");
+    }
+
+    // Handle full-page redirect callback from accounts.google.com (#access_token=...)
+    async function handleGoogleRedirectCallback() {
+      const hash = window.location.hash;
+      if (!hash || !hash.includes("access_token=")) return;
+      const params = new URLSearchParams(hash.substring(1));
+      const accessToken = params.get("access_token");
+      if (!accessToken) return;
+      try {
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+        const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+          headers: { Authorization: "Bearer " + accessToken }
+        });
+        const info = await res.json();
+        if (info && info.email) {
+          completeUserLogin(info.name || info.email.split("@")[0], info.email, info.picture || "");
+        }
+      } catch (err) {
+        showToast("Google Login failed. Please try again.", "error");
+      }
+    }
+
+    $("login-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = $("login-name").value.trim();
+      const email = $("login-email").value.trim();
+      if (!name || !email) return;
+      completeUserLogin(name, email);
+    });
+
+    window.addEventListener("load", () => {
+      handleGoogleRedirectCallback();
+    });
+
+    function logoutGoogleUser() {
+      state.user = { loggedIn: false, name: "Guest", email: "", picture: "" };
+      try { localStorage.removeItem(USER_SESSION_KEY); } catch (e) {}
+      updateHeader();
+      showToast("Logged out", "info");
+    }
+
+    document.querySelectorAll("[data-menu-action]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        $("user-dropdown").classList.add("hidden");
+        const act = btn.getAttribute("data-menu-action");
+        if (act === "logout") logoutGoogleUser();
+        else openGenericModal(act);
+      });
+    });
+
+    $("nav-all-btn").addEventListener("click", () => { state.activeType = "all"; state.activeCategory = "All";  renderCategories(); renderTemplateList(); });
+    $("quick-owner-info-btn").addEventListener("click", () => openGenericModal("owner-info"));
+    $("quick-privacy-btn").addEventListener("click", () => openGenericModal("privacy"));
+    $("footer-owner-btn").addEventListener("click", () => openGenericModal("owner-info"));
+    $("footer-privacy-btn").addEventListener("click", () => openGenericModal("privacy"));
+
+    $("type-tabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".type-tab");
+      if (!btn) return;
+      state.activeType = btn.getAttribute("data-type");
+      document.querySelectorAll(".type-tab").forEach(b => {
+        const active = b === btn;
+        b.classList.toggle("bg-white", active); b.classList.toggle("text-slate-950", active); b.classList.toggle("shadow-sm", active); b.classList.toggle("text-slate-400", !active);
+      });
+       renderTemplateList(); 
+    });
+
+    $("category-pills").addEventListener("click", (e) => {
+      const btn = e.target.closest(".cat-pill");
+      if (!btn) return;
+      state.activeCategory = btn.getAttribute("data-cat");
+       renderCategories(); renderTemplateList(); 
+    });
+
+    $("search-input").addEventListener("input", (e) => { state.searchQuery = e.target.value.trim();  renderTemplateList(); });
+
+    $("templates-list").addEventListener("click", (e) => {
+      const prevBtn = e.target.closest("[data-preview-id]");
+      const editBtn = e.target.closest("[data-edit-id]");
+      const orderBtn = e.target.closest("[data-order-id]");
+      if (prevBtn) openPreviewModal(prevBtn.getAttribute("data-preview-id"));
+      if (editBtn && requireLogin()) openEditHtmlModal(editBtn.getAttribute("data-edit-id"));
+      if (orderBtn && requireLogin()) openOrderTgModal(orderBtn.getAttribute("data-order-id"));
+    });
+
+    $("preview-edit-btn").addEventListener("click", () => { closeModal("modal-preview"); if (requireLogin()) openEditHtmlModal(state.currentTemplateId); });
+    $("preview-order-btn").addEventListener("click", () => { closeModal("modal-preview"); if (requireLogin()) openOrderTgModal(state.currentTemplateId); });
+    $("post-comment-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (!requireLogin()) return;
+      const t = state.templates.find(x => x.id === state.currentTemplateId);
+      const txt = $("comment-input").value.trim();
+      if (!t || !txt) return;
+      t.comments.push({ author: state.user.name, text: txt });
+      $("comment-input").value = ""; persistShared(); openPreviewModal(t.id); showToast("Comment posted!", "success");
+    });
+
+    $("preview-fit-btn").addEventListener("click", togglePreviewFit);
+    $("preview-tap-edit-btn").addEventListener("click", () => setPreviewTapMode(true));
+    $("preview-interact-btn").addEventListener("click", () => setPreviewTapMode(false));
+    $("easy-rescan-btn").addEventListener("click", () => { renderEasyStepEditor(true); showToast("Fields refreshed!", "info"); });
+    $("easy-prev-step-btn").addEventListener("click", () => {
+      const visible = getVisibleEasyItems();
+      if (!visible.length) return;
+      easyCurrentStep = (easyCurrentStep - 1 + visible.length) % visible.length;
+      renderEasyStepEditor(false);
+    });
+    $("easy-next-step-btn").addEventListener("click", () => {
+      const visible = getVisibleEasyItems();
+      if (!visible.length) return;
+      easyCurrentStep = (easyCurrentStep + 1) % visible.length;
+      renderEasyStepEditor(false);
+    });
+    $("easy-edit-filter-tabs").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-easy-tab]");
+      if (!btn) return;
+      easyEditTab = btn.getAttribute("data-easy-tab");
+      easyCurrentStep = 0;
+      document.querySelectorAll(".easy-tab-btn").forEach(b => {
+        const a = b === btn;
+        b.classList.toggle("bg-slate-900", a); b.classList.toggle("text-white", a);
+        b.classList.toggle("bg-slate-100", !a); b.classList.toggle("text-slate-700", !a);
+      });
+      renderEasyStepEditor(false);
+    });
+    $("easy-edit-fields").addEventListener("click", (e) => {
+      const jBtn = e.target.closest("[data-jump-step]");
+      if (jBtn) {
+        easyCurrentStep = Number(jBtn.getAttribute("data-jump-step"));
+        renderEasyStepEditor(false);
+      }
+    });
+    $("easy-edit-fields").addEventListener("input", (e) => {
+      const inp = e.target.closest(".easy-field-input");
+      if (!inp) return;
+      const idx = Number(inp.getAttribute("data-easy-idx"));
+      applyEasyFieldUpdate(idx, inp.value);
+    });
+    $("easy-edit-fields").addEventListener("change", (e) => {
+      const fileInp = e.target.closest(".easy-media-upload");
+      if (!fileInp || !fileInp.files[0]) return;
+      const idx = Number(fileInp.getAttribute("data-easy-upload-idx"));
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const dataUrl = ev.target.result;
+        applyEasyFieldUpdate(idx, dataUrl);
+        const textInp = $("easy-edit-fields").querySelector(`.easy-field-input[data-easy-idx="${idx}"]`);
+        if (textInp) textInp.value = dataUrl;
+        showToast("File applied to card!", "success");
+      };
+      reader.readAsDataURL(fileInp.files[0]);
+    });
+    window.addEventListener("message", (ev) => {
+      const d = ev.data || {};
+      if (d.type !== "easy-select") return;
+      easyEditTab = "all";
+      document.querySelectorAll(".easy-tab-btn").forEach(b => {
+        const a = b.getAttribute("data-easy-tab") === "all";
+        b.classList.toggle("bg-slate-900", a); b.classList.toggle("text-white", a);
+        b.classList.toggle("bg-slate-100", !a); b.classList.toggle("text-slate-700", !a);
+      });
+      const visible = getVisibleEasyItems();
+      const foundPos = visible.findIndex(({ item }) => {
+        if (d.kind === "image" && item.kind === "image") return true;
+        if (d.subType === "placeholder" && item.subType === "placeholder" && item.placeholderIndex === d.placeholderIndex) return true;
+        if (d.subType === "node" && item.subType === "node" && item.nodeIndex === d.nodeIndex) return true;
+        return false;
+      });
+      if (foundPos !== -1) {
+        easyCurrentStep = foundPos;
+        renderEasyStepEditor(false);
+        const inp = $("easy-edit-fields").querySelector(".easy-field-input");
+        if (inp) inp.focus();
+      }
+    });
+    $("edit-save-draft-btn").addEventListener("click", () => {
+      const t = state.templates.find(x => x.id === state.currentTemplateId);
+      if (!t) return;
+      state.drafts.unshift({ id: "draft-" + Date.now(), templateId: t.id, templateTitle: t.title, html: $("edit-html-textarea").value, savedAt: new Date().toLocaleTimeString() });
+      updateHeader(); showToast("Draft saved to My Draft!", "success");
+    });
+    $("edit-generate-link-btn").addEventListener("click", () => { const html = $("edit-html-textarea").value; closeModal("modal-edit-html"); openPaymentModal(state.currentTemplateId, html); });
+
+    $("order-tg-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const t = state.templates.find(x => x.id === state.currentTemplateId);
+      state.messages.unshift({ id: "msg-" + Date.now(), templateTitle: t ? t.title : "Template", notes: $("order-tg-notes").value.trim(), date: new Date().toLocaleString() });
+      updateHeader(); closeModal("modal-order-tg"); showToast("Order message saved! Opening Telegram...", "success");
+      window.open(state.telegramInfo.orderLink || state.siteInfo.ownerTg, "_blank", "noopener,noreferrer");
+    });
+
+    $("payment-accounts-display").addEventListener("click", (e) => { const btn = e.target.closest("[data-copy-val]"); if (btn) copyText(btn.getAttribute("data-copy-val")); });
+    $("payment-slip-file").addEventListener("change", (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => { $("payment-slip-preview").src = ev.target.result; $("payment-slip-preview").classList.remove("hidden"); };
+      reader.readAsDataURL(file);
+    });
+    $("payment-submit-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const t = state.templates.find(x => x.id === state.currentTemplateId);
+      if (!t) return;
+      const id = "lnk-" + Math.random().toString(36).slice(2, 8);
+      let receipt = $("payment-slip-preview").classList.contains("hidden") ? "" : $("payment-slip-preview").src;
+      const file = $("payment-slip-file").files[0];
+      if (sb && file) {
+        const ext = (file.name.split(".").pop() || "png").toLowerCase();
+        const filePath = `${id}.${ext}`;
+        const { error: upErr } = await sb.storage.from("receipts").upload(filePath, file, { upsert: true });
+        if (!upErr) {
+          const { data: pub } = sb.storage.from("receipts").getPublicUrl(filePath);
+          if (pub && pub.publicUrl) receipt = pub.publicUrl;
+        }
+      }
+      const baseOrigin = (window.location.origin && window.location.origin !== "null") ? window.location.origin : "https://cardshop-two.vercel.app";
+      const nowIso = new Date().toISOString();
+      const linkObj = { id, templateId: t.id, templateTitle: t.title, userEmail: state.user.email || "guest@gmail.com", amount: finalPrice(t), status: "Pending", receipt, html: state.pendingHtmlForPayment || t.html, createdAt: nowIso, approvedAt: "", url: `${baseOrigin}/card/${id}` };
+      if (sb) {
+        await sb.from("links").insert({ id: linkObj.id, template_id: linkObj.templateId, template_title: linkObj.templateTitle, user_email: linkObj.userEmail, amount: linkObj.amount, status: "Pending", receipt_url: receipt, html: linkObj.html, created_at: nowIso });
+      }
+      state.links.unshift(linkObj);
+      persistShared(); updateHeader(); closeModal("modal-payment"); showToast("Payment submitted! Link & QR ready.", "success"); openLinkQrModal(id);
+    });
+
+    $("copy-ready-link-btn").addEventListener("click", () => copyText($("ready-link-url").value));
+    function showSharedCardHtml(html) {
+      $("shared-card-status").classList.add("hidden");
+      $("shared-card-iframe").classList.remove("hidden");
+      $("shared-card-iframe").srcdoc = html;
+      $("shared-card-viewer").classList.remove("hidden");
+    }
+
+    $("open-ready-card-btn").addEventListener("click", () => {
+      const l = state.links.find(x => x.id === state.activeReadyLinkId);
+      if (!l) return;
+      $("close-shared-viewer-btn").classList.remove("hidden");
+      showSharedCardHtml(l.html);
+    });
+    $("close-shared-viewer-btn").addEventListener("click", () => {
+      $("shared-card-viewer").classList.add("hidden");
+      $("close-shared-viewer-btn").classList.add("hidden");
+    });
+    $("shared-card-back-btn").addEventListener("click", () => {
+      $("shared-card-viewer").classList.add("hidden");
+      try { history.replaceState(null, "", "/"); } catch (e) {}
+    });
+    document.querySelectorAll(".qr-shape-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.qrState.shape = btn.getAttribute("data-qr-shape");
+        document.querySelectorAll(".qr-shape-btn").forEach(b => {
+          const active = b === btn;
+          b.classList.toggle("bg-slate-900", active); b.classList.toggle("text-white", active); b.classList.toggle("bg-slate-100", !active); b.classList.toggle("text-slate-700", !active);
+        });
+        renderQrCanvas();
+      });
+    });
+    $("qr-color-picker").addEventListener("input", (e) => { state.qrState.color = e.target.value; renderQrCanvas(); });
+    $("qr-bg-upload").addEventListener("change", (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => { const img = new Image(); img.onload = () => { state.qrState.bgImg = img; state.qrState.shape = "blur"; renderQrCanvas(); }; img.src = ev.target.result; };
+      reader.readAsDataURL(file);
+    });
+    $("qr-bg-clear").addEventListener("click", () => { state.qrState.bgImg = null; $("qr-bg-upload").value = ""; renderQrCanvas(); });
+    $("download-qr-btn").addEventListener("click", () => { const a = document.createElement("a"); a.download = "postcardshop-qr.png"; a.href = $("qr-output-canvas").toDataURL("image/png"); a.click(); });
+
+    $("generic-modal-body").addEventListener("click", (e) => {
+      const qrBtn = e.target.closest("[data-open-qr-id]");
+      const draftBtn = e.target.closest("[data-resume-draft]");
+      const acceptBtn = e.target.closest("[data-accept-notif]");
+      if (qrBtn) { closeModal("modal-generic"); openLinkQrModal(qrBtn.getAttribute("data-open-qr-id")); }
+      if (draftBtn) { const d = state.drafts.find(x => x.id === draftBtn.getAttribute("data-resume-draft")); if (d) { closeModal("modal-generic"); openEditHtmlModal(d.templateId, d.html); } }
+      if (acceptBtn) { const n = state.notifications.find(x => x.id === acceptBtn.getAttribute("data-accept-notif")); if (n) { n.read = true; persistShared(); updateHeader(); openGenericModal("notifications"); } }
+    });
+
+    document.addEventListener("click", (e) => { const c = e.target.closest("[data-close-modal]"); if (c) closeModal(c.getAttribute("data-close-modal")); });
+
+    function showSharedCardStatus(icon, title, msg, showBack = true) {
+      $("shared-card-iframe").classList.add("hidden");
+      $("shared-card-status").classList.remove("hidden");
+      $("shared-card-status-icon").textContent = icon;
+      $("shared-card-status-title").textContent = title;
+      $("shared-card-status-msg").textContent = msg;
+      $("shared-card-back-btn").classList.toggle("hidden", !showBack);
+      $("shared-card-viewer").classList.remove("hidden");
+    }
+
+    async function checkSharedCardRoute() {
+      const pathMatch = window.location.pathname.match(/\/card\/([^/?#]+)/);
+      const queryId = new URLSearchParams(window.location.search).get("card");
+      const cardId = (pathMatch && pathMatch[1]) ? decodeURIComponent(pathMatch[1]) : (queryId ? queryId.trim() : "");
+      if (!cardId) return;
+
+      showSharedCardStatus("⏳", "Loading Card...", "Fetching your digital postcard...", false);
+
+      let found = state.links.find(x => x.id === cardId);
+      if (sb) {
+        try {
+          const { data, error } = await sb.from("links").select("*").eq("id", cardId).maybeSingle();
+          if (!error && data) {
+            found = {
+              id: data.id,
+              templateId: data.template_id,
+              templateTitle: data.template_title,
+              userEmail: data.user_email,
+              amount: data.amount,
+              status: data.status,
+              receipt: data.receipt_url,
+              html: data.html
+            };
+          }
+        } catch (e) {}
+      }
+
+      if (!found || !found.html) {
+        const msg = sb
+          ? `Card "${cardId}" could not be found or may have been removed.`
+          : `Card "${cardId}" is not available on this device yet. Connect Supabase in index.html & admin.html so shared links load on any device.`;
+        showSharedCardStatus("🔍", "Card Not Found", msg, true);
+        return;
+      }
+
+      if (found.status === "Rejected") {
+        showSharedCardStatus("⛔", "Link Unavailable", "This postcard link was rejected or disabled by the store admin.", true);
+        return;
+      }
+
+      if (found.status !== "Approved") {
+        showSharedCardStatus("⏳", "Waiting for Admin Approval", "This postcard link is currently pending verification. Once the admin approves it, anyone with this link can open the card.", true);
+        return;
+      }
+
+      $("close-shared-viewer-btn").classList.add("hidden");
+      showSharedCardHtml(found.html);
+    }
+
+    async function syncFromSupabase() {
+      if (!sb) return;
+      try {
+        const [tplRes, setRes, notifRes, linkRes] = await Promise.all([
+          sb.from("templates").select("*").order("created_at", { ascending: false }),
+          sb.from("app_settings").select("*").eq("id", 1).maybeSingle(),
+          sb.from("notifications").select("*").order("created_at", { ascending: false }),
+          state.user.loggedIn && state.user.email
+            ? sb.from("links").select("*").eq("user_email", state.user.email).order("created_at", { ascending: false })
+            : Promise.resolve({ data: null })
+        ]);
+        if (tplRes.data && tplRes.data.length) {
+          state.templates = tplRes.data.map(t => ({
+            id: t.id, title: t.title, category: t.category, price: t.price, discount: t.discount,
+            description: t.description || "", showEdit: t.show_edit, popular: t.popular,
+            html: t.html, comments: Array.isArray(t.comments) ? t.comments : []
+          }));
+          const cats = Array.from(new Set(["All", ...state.templates.map(t => t.category)]));
+          state.categories = cats;
+        }
+        if (setRes.data) {
+          const sData = setRes.data;
+          state.siteInfo = {
+            name: sData.site_name || state.siteInfo.name,
+            logoUrl: sData.logo_url || "",
+            ownerTg: sData.owner_tg || state.siteInfo.ownerTg,
+            tgChannel: sData.tg_channel || state.siteInfo.tgChannel,
+            tgBot: sData.tg_bot || state.siteInfo.tgBot,
+            tiktok: sData.tiktok || state.siteInfo.tiktok
+          };
+          state.telegramInfo.orderLink = sData.order_tg_link || state.telegramInfo.orderLink;
+          state.paymentInfo = {
+            kpayName: sData.kpay_name || state.paymentInfo.kpayName,
+            kpayPhone: sData.kpay_phone || state.paymentInfo.kpayPhone,
+            waveName: sData.wave_name || state.paymentInfo.waveName,
+            wavePhone: sData.wave_phone || state.paymentInfo.wavePhone,
+            ayaName: sData.aya_name || state.paymentInfo.ayaName,
+            ayaPhone: sData.aya_phone || state.paymentInfo.ayaPhone
+          };
+          if (sData.privacy_text) state.privacyText = sData.privacy_text;
+        }
+        if (notifRes.data && notifRes.data.length) {
+          state.notifications = notifRes.data.map(n => ({
+            id: n.id, title: n.title, message: n.message, requireAccept: n.require_accept, read: false
+          }));
+        }
+        if (linkRes.data) {
+          const baseOrigin = (window.location.origin && window.location.origin !== "null") ? window.location.origin : "https://cardshop-two.vercel.app";
+          state.links = linkRes.data.map(l => ({
+            id: l.id, templateId: l.template_id, templateTitle: l.template_title,
+            userEmail: l.user_email, amount: l.amount, status: l.status,
+            receipt: l.receipt_url, html: l.html, createdAt: l.created_at || "", approvedAt: l.approved_at || "", url: `${baseOrigin}/card/${l.id}`
+          }));
+        }
+        persistShared();
+        renderCategories();
+        renderTemplateList();
+        updateHeader();
+      } catch (e) {}
+    }
+
+    applyLanguage();
+    renderCategories();
+    renderTemplateList();
+    updateHeader();
+    checkSharedCardRoute();
+    syncFromSupabase();
+  </script>
+</body>
+</html>
