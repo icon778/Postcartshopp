@@ -20,12 +20,12 @@
 </head>
 <body>
 <div id="game"></div>
-<div id="hud"><strong>KALAW OPEN WORLD</strong><span>Chapter 1 · Pine Ridge Trail</span></div>
+<div id="hud"><strong>KALAW OPEN WORLD</strong><span>Chapter 1 · Kalaw Pine Ridge · Visual Upgrade</span></div>
 <div id="help">WASD / Arrow keys · Drag to look<br>Mobile: joystick + RUN</div>
 <div id="stick"><div id="nub"></div></div>
 <button id="run">RUN</button>
 <div id="status">Explore the misty highlands · Find the village path</div>
-<div id="loading">Loading Kalaw highlands…</div>
+<div id="loading">Preparing the Kalaw highlands…</div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
@@ -53,7 +53,17 @@ scene.add(sun);
 const mat=(color,roughness=1)=>new THREE.MeshStandardMaterial({color,roughness});
 const groundMat=mat(0x536b48), grassMat=mat(0x647b50), trunkMat=mat(0x49382b), pineMat=mat(0x24483d), pineLight=mat(0x315c4b);
 const roadMat=mat(0x8a806c), rockMat=mat(0x68736d), houseMat=mat(0xb7a58a), roofMat=mat(0x4a4540), windowMat=new THREE.MeshStandardMaterial({color:0x283e42,roughness:.35});
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(500,500,1,1),groundMat); ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
+// Procedural highland ground texture (generated locally; no external image required)
+const texCanvas=document.createElement('canvas'); texCanvas.width=512; texCanvas.height=512;
+const tx=texCanvas.getContext('2d'); tx.fillStyle='#586d49'; tx.fillRect(0,0,512,512);
+for(let i=0;i<18000;i++){const v=55+Math.random()*55;tx.fillStyle=`rgba(${v*.72|0},${v|0},${v*.55|0},${Math.random()*.22})`;tx.fillRect(Math.random()*512,Math.random()*512,1+Math.random()*4,1+Math.random()*3);}
+const groundTex=new THREE.CanvasTexture(texCanvas); groundTex.wrapS=groundTex.wrapT=THREE.RepeatWrapping; groundTex.repeat.set(18,18); groundTex.colorSpace=THREE.SRGBColorSpace;
+const terrainGeo=new THREE.PlaneGeometry(500,500,120,120);
+const pos=terrainGeo.attributes.position;
+for(let i=0;i<pos.count;i++){const x=pos.getX(i), y=pos.getY(i);pos.setZ(i,Math.sin(x*.035)*1.5+Math.cos(y*.027)*1.8+Math.sin((x+y)*.018)*1.1);}
+terrainGeo.computeVertexNormals();
+const terrainMat=new THREE.MeshStandardMaterial({map:groundTex,color:0xffffff,roughness:1});
+const ground=new THREE.Mesh(terrainGeo,terrainMat); ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
 
 // Rolling terrain mounds
 for(let i=0;i<42;i++){
@@ -80,10 +90,17 @@ for(let i=0;i<55;i++){
 // Pine trees
 function pine(x,z,s=1){
  const g=new THREE.Group(); g.position.set(x,0,z); g.scale.setScalar(s);
- const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.38,4,7),trunkMat); trunk.position.y=2; trunk.castShadow=true; g.add(trunk);
- for(let j=0;j<3;j++){
-  const crown=new THREE.Mesh(new THREE.ConeGeometry(2.3-j*.43,4.4,8),j===0?pineLight:pineMat);
-  crown.position.y=3.7+j*2.1; crown.castShadow=true; crown.receiveShadow=true; g.add(crown);
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.34,5.2,9),trunkMat); trunk.position.y=2.6; trunk.castShadow=true; g.add(trunk);
+ // Layered, irregular branch whorls make a fuller pine silhouette than a single cone.
+ for(let tier=0;tier<5;tier++){
+   const y=2.7+tier*1.35, radius=2.5-tier*.34;
+   for(let b=0;b<5;b++){
+     const a=b*Math.PI*2/5+tier*.55;
+     const branch=new THREE.Mesh(new THREE.ConeGeometry(radius*.53,2.7,7),tier%2?pineMat:pineLight);
+     branch.position.set(Math.cos(a)*.42,y+Math.sin(a)*.12,Math.sin(a)*.42);
+     branch.rotation.z=Math.cos(a)*-.12; branch.rotation.x=Math.sin(a)*.12;
+     branch.castShadow=true; branch.receiveShadow=true; g.add(branch);
+   }
  }
  scene.add(g);
 }
@@ -97,6 +114,17 @@ for(let i=0;i<55;i++){
  const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.8+Math.random()*2,0),rockMat);
  rock.position.set((Math.random()-.5)*180,.6,(Math.random()-.5)*180); rock.scale.y=.55; rock.rotation.set(Math.random(),Math.random(),Math.random()); rock.castShadow=true; scene.add(rock);
 }
+// Grass tufts and low shrubs add foreground detail without heavy geometry.
+const grassGeo=new THREE.ConeGeometry(.11,.65,5);
+for(let i=0;i<850;i++){
+ const x=(Math.random()-.5)*190,z=(Math.random()-.5)*190;
+ if(Math.abs(x)<7 && z<60 && z>-85) continue;
+ const blade=new THREE.Mesh(grassGeo,grassMat);
+ blade.position.set(x,.28,z); blade.rotation.z=(Math.random()-.5)*.35;
+ blade.scale.set(.65+Math.random()*.8,.55+Math.random()*.9,.65+Math.random()*.8);
+ scene.add(blade);
+}
+
 // Small highland houses
 function house(x,z,rot=0){
  const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=rot;
@@ -112,7 +140,10 @@ house(19,-24,.2); house(31,-34,-.25); house(-25,-55,.5); house(-35,-68,.1);
 const player=new THREE.Group();
 const skin=mat(0xc58e6c), jacket=mat(0x344b43), pants=mat(0x292f35), boots=mat(0x211e1a);
 const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.65,.9,4,8),jacket); torso.position.y=2.0; torso.castShadow=true; player.add(torso);
-const head=new THREE.Mesh(new THREE.SphereGeometry(.48,12,10),skin); head.position.y=3.05; head.castShadow=true; player.add(head);
+const neck=new THREE.Mesh(new THREE.CylinderGeometry(.18,.2,.28,10),skin); neck.position.y=2.78; player.add(neck);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.48,16,12),skin); head.position.y=3.12; head.castShadow=true; player.add(head);
+const hair=new THREE.Mesh(new THREE.SphereGeometry(.49,14,8,0,Math.PI*2,0,Math.PI*.52),mat(0x24201d)); hair.position.set(0,3.27,-.02); player.add(hair);
+const belt=new THREE.Mesh(new THREE.CylinderGeometry(.49,.49,.13,12),mat(0x252a28)); belt.position.y=1.42; player.add(belt);
 for(const x of [-.34,.34]){
  const leg=new THREE.Mesh(new THREE.CylinderGeometry(.22,.25,1.25,8),pants);leg.position.set(x,.85,0);leg.castShadow=true;player.add(leg);
  const arm=new THREE.Mesh(new THREE.CylinderGeometry(.16,.2,1.2,8),jacket);arm.position.set(x*2,2.05,0);arm.rotation.z=x>0?-.18:.18;player.add(arm);
