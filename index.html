@@ -10,7 +10,7 @@
   #hud{position:fixed;top:12px;left:12px;z-index:3;background:#07131dbb;padding:10px 13px;border:1px solid #ffffff33;border-radius:12px;max-width:75%;backdrop-filter:blur(8px)}
   #hud strong{display:block;font-size:14px;letter-spacing:.08em}
   #hud span{font-size:12px;color:#d2e3df}
-  #help{position:fixed;right:12px;top:12px;z-index:3;background:#07131dbb;padding:9px 12px;border-radius:10px;font-size:12px;color:#e4efeb}
+  #help{position:fixed;right:12px;top:82px;z-index:3;background:#07131dbb;padding:9px 12px;border-radius:10px;font-size:12px;color:#e4efeb;max-width:190px}
   #stick{position:fixed;left:22px;bottom:24px;width:126px;height:126px;border-radius:50%;background:#ffffff22;border:2px solid #ffffff66;z-index:4;touch-action:none}
   #nub{position:absolute;left:38px;top:38px;width:50px;height:50px;border-radius:50%;background:#e9f4eeaa;border:1px solid #fff}
   #run{position:fixed;right:25px;bottom:38px;z-index:4;width:76px;height:76px;border-radius:50%;border:2px solid #fff9;background:#315e50bb;color:white;font-weight:700;touch-action:none}
@@ -20,7 +20,7 @@
 </head>
 <body>
 <div id="game"></div>
-<div id="hud"><strong>KALAW OPEN WORLD</strong><span>Chapter 1 · Kalaw Pine Ridge · Visual Upgrade</span></div>
+<div id="hud"><strong>KALAW OPEN WORLD</strong><span>Chapter 1 · Kalaw Pine Ridge · Ultra Visual Pass</span></div>
 <div id="help">WASD / Arrow keys · Drag to look<br>Mobile: joystick + RUN</div>
 <div id="stick"><div id="nub"></div></div>
 <button id="run">RUN</button>
@@ -30,8 +30,18 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9bb8bd);
-scene.fog = new THREE.FogExp2(0xb8c9c5, 0.012);
+scene.background = new THREE.Color(0x9db9c0);
+scene.fog = new THREE.FogExp2(0xb9c9c5, 0.009);
+
+// Soft atmospheric sky dome and distant cloud banks.
+const skyGeo = new THREE.SphereGeometry(420, 32, 20);
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  uniforms: { topColor:{value:new THREE.Color(0x527a91)}, bottomColor:{value:new THREE.Color(0xd9dfd2)}, offset:{value:25}, exponent:{value:.72} },
+  vertexShader: 'varying vec3 vWorldPosition; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vWorldPosition=wp.xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader: 'uniform vec3 topColor; uniform vec3 bottomColor; uniform float offset; uniform float exponent; varying vec3 vWorldPosition; void main(){ float h=normalize(vWorldPosition+vec3(0.0,offset,0.0)).y; float f=max(pow(max(h,0.0),exponent),0.0); gl_FragColor=vec4(mix(bottomColor,topColor,f),1.0); }'
+});
+scene.add(new THREE.Mesh(skyGeo,skyMat));
 const camera = new THREE.PerspectiveCamera(65, innerWidth/innerHeight, .1, 500);
 const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
@@ -43,8 +53,10 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 document.querySelector('#game').appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xd9efff,0x536044,2.0));
-const sun = new THREE.DirectionalLight(0xffe2b5,2.4);
+scene.add(new THREE.HemisphereLight(0xd9efff,0x536044,1.65));
+const fillLight = new THREE.DirectionalLight(0xc4d9e5,0.65);
+fillLight.position.set(55,35,-65); scene.add(fillLight);
+const sun = new THREE.DirectionalLight(0xffe2b5,2.8);
 sun.position.set(-45,75,25); sun.castShadow=true;
 sun.shadow.mapSize.set(2048,2048);
 sun.shadow.camera.left=-75; sun.shadow.camera.right=75; sun.shadow.camera.top=75; sun.shadow.camera.bottom=-75;
@@ -62,6 +74,7 @@ const terrainGeo=new THREE.PlaneGeometry(500,500,120,120);
 const pos=terrainGeo.attributes.position;
 for(let i=0;i<pos.count;i++){const x=pos.getX(i), y=pos.getY(i);pos.setZ(i,Math.sin(x*.035)*1.5+Math.cos(y*.027)*1.8+Math.sin((x+y)*.018)*1.1);}
 terrainGeo.computeVertexNormals();
+function terrainHeight(x,z){ return Math.sin(x*.035)*1.5+Math.cos(z*.027)*1.8+Math.sin((x+z)*.018)*1.1; }
 const terrainMat=new THREE.MeshStandardMaterial({map:groundTex,color:0xffffff,roughness:1});
 const ground=new THREE.Mesh(terrainGeo,terrainMat); ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
 
@@ -89,7 +102,7 @@ for(let i=0;i<55;i++){
 }
 // Pine trees
 function pine(x,z,s=1){
- const g=new THREE.Group(); g.position.set(x,0,z); g.scale.setScalar(s);
+ const g=new THREE.Group(); g.position.set(x,terrainHeight(x,z),z); g.scale.setScalar(s);
  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.34,5.2,9),trunkMat); trunk.position.y=2.6; trunk.castShadow=true; g.add(trunk);
  // Layered, irregular branch whorls make a fuller pine silhouette than a single cone.
  for(let tier=0;tier<5;tier++){
@@ -112,7 +125,7 @@ for(let i=0;i<230;i++){
 // Rocks
 for(let i=0;i<55;i++){
  const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.8+Math.random()*2,0),rockMat);
- rock.position.set((Math.random()-.5)*180,.6,(Math.random()-.5)*180); rock.scale.y=.55; rock.rotation.set(Math.random(),Math.random(),Math.random()); rock.castShadow=true; scene.add(rock);
+ const rx=(Math.random()-.5)*180, rz=(Math.random()-.5)*180; rock.position.set(rx,terrainHeight(rx,rz)+.45,rz); rock.scale.y=.55; rock.rotation.set(Math.random(),Math.random(),Math.random()); rock.castShadow=true; scene.add(rock);
 }
 // Grass tufts and low shrubs add foreground detail without heavy geometry.
 const grassGeo=new THREE.ConeGeometry(.11,.65,5);
@@ -120,14 +133,14 @@ for(let i=0;i<850;i++){
  const x=(Math.random()-.5)*190,z=(Math.random()-.5)*190;
  if(Math.abs(x)<7 && z<60 && z>-85) continue;
  const blade=new THREE.Mesh(grassGeo,grassMat);
- blade.position.set(x,.28,z); blade.rotation.z=(Math.random()-.5)*.35;
+ blade.position.set(x,terrainHeight(x,z)+.28,z); blade.rotation.z=(Math.random()-.5)*.35;
  blade.scale.set(.65+Math.random()*.8,.55+Math.random()*.9,.65+Math.random()*.8);
  scene.add(blade);
 }
 
 // Small highland houses
 function house(x,z,rot=0){
- const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=rot;
+ const g=new THREE.Group(); g.position.set(x,terrainHeight(x,z),z); g.rotation.y=rot;
  const body=new THREE.Mesh(new THREE.BoxGeometry(8,4.5,6),houseMat); body.position.y=2.25; body.castShadow=true; body.receiveShadow=true; g.add(body);
  const roof=new THREE.Mesh(new THREE.ConeGeometry(6.2,3,4),roofMat); roof.position.y=6; roof.rotation.y=Math.PI/4; roof.scale.set(1,.7,.8); roof.castShadow=true; g.add(roof);
  const door=new THREE.Mesh(new THREE.BoxGeometry(1.2,2.5,.12),trunkMat); door.position.set(0,1.25,3.06); g.add(door);
@@ -135,6 +148,31 @@ function house(x,z,rot=0){
  scene.add(g);
 }
 house(19,-24,.2); house(31,-34,-.25); house(-25,-55,.5); house(-35,-68,.1);
+
+// Soft distant cloud banks drifting through the highland valleys.
+const cloudMat = new THREE.MeshBasicMaterial({color:0xe3ece8, transparent:true, opacity:.28, depthWrite:false});
+for(let i=0;i<28;i++){
+ const cloud=new THREE.Group();
+ const cx=(Math.random()-.5)*330, cz=(Math.random()-.5)*330;
+ for(let j=0;j<4;j++){
+  const puff=new THREE.Mesh(new THREE.SphereGeometry(5+Math.random()*5,12,8),cloudMat);
+  puff.scale.set(1.8,.32,1); puff.position.set((j-1.5)*5,Math.random()*1.5,Math.sin(j)*2); cloud.add(puff);
+ }
+ cloud.position.set(cx,13+Math.random()*17,cz); scene.add(cloud);
+}
+
+// A few foreground fern-like plants to soften the forest floor.
+const fernMat=mat(0x3f6948);
+for(let i=0;i<95;i++){
+ const x=(Math.random()-.5)*100,z=(Math.random()-.5)*130;
+ const fern=new THREE.Group(); fern.position.set(x,terrainHeight(x,z),z);
+ for(let k=0;k<6;k++){
+  const leaf=new THREE.Mesh(new THREE.ConeGeometry(.18,1.8,5),fernMat);
+  const a=k*Math.PI/3; leaf.position.set(Math.cos(a)*.55,.7,Math.sin(a)*.55);
+  leaf.rotation.z=Math.cos(a)*-.75; leaf.rotation.x=Math.sin(a)*.75; fern.add(leaf);
+ }
+ scene.add(fern);
+}
 
 // Player: stylized low-poly human placeholder, designed to be replaced by a GLB asset later
 const player=new THREE.Group();
@@ -149,9 +187,9 @@ for(const x of [-.34,.34]){
  const arm=new THREE.Mesh(new THREE.CylinderGeometry(.16,.2,1.2,8),jacket);arm.position.set(x*2,2.05,0);arm.rotation.z=x>0?-.18:.18;player.add(arm);
  const foot=new THREE.Mesh(new THREE.BoxGeometry(.42,.22,.65),boots);foot.position.set(x,.18,.12);player.add(foot);
 }
-player.position.set(0,0,28); scene.add(player);
+player.position.set(0,terrainHeight(0,28),28); scene.add(player);
 
-let yaw=0, pitch=.22, moving=false, running=false, joyX=0, joyY=0, dragging=false, lastX=0,lastY=0;
+let yaw=0, pitch=.20, moving=false, running=false, joyX=0, joyY=0, dragging=false, lastX=0,lastY=0, walkTime=0;
 const keys={};
 addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
@@ -182,9 +220,11 @@ function animate(){
   player.position.x+=dx;player.position.z+=dz;
   player.rotation.y=Math.atan2(dx,dz);
  }
- const target=new THREE.Vector3(player.position.x-Math.sin(yaw)*11,player.position.y+5.5+pitch*5,player.position.z-Math.cos(yaw)*11);
- camera.position.lerp(target,.09);
- camera.lookAt(player.position.x,player.position.y+2,player.position.z);
+ if(moving) walkTime += dt*(running||keys.shift?12:7);
+ const bob = moving ? Math.sin(walkTime)*.055 : 0;
+ const target=new THREE.Vector3(player.position.x-Math.sin(yaw)*10.5,player.position.y+5.0+pitch*5+bob,player.position.z-Math.cos(yaw)*10.5);
+ camera.position.lerp(target,.075);
+ camera.lookAt(player.position.x,player.position.y+2.05+bob,player.position.z);
  renderer.render(scene,camera);
 }
 animate();
