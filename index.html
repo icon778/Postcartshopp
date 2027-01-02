@@ -2,233 +2,36 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Kalaw Open World — First Playable Demo</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Kalaw Open World</title>
+<meta name="claude:search" content="A third-person 3D open world exploration game built with Three.js. Walk, run and jump through a misty hill town inspired by Kalaw, Myanmar, with its railway station, timber-framed houses, pine forest and blue ridges, using a touch joystick or keyboard.">
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#101b20;font-family:system-ui,Arial;color:#fff}
-  #game{position:fixed;inset:0}
-  #hud{position:fixed;top:12px;left:12px;z-index:3;background:#07131dbb;padding:10px 13px;border:1px solid #ffffff33;border-radius:12px;max-width:75%;backdrop-filter:blur(8px)}
-  #hud strong{display:block;font-size:14px;letter-spacing:.08em}
-  #hud span{font-size:12px;color:#d2e3df}
-  #help{position:fixed;right:12px;top:82px;z-index:3;background:#07131dbb;padding:9px 12px;border-radius:10px;font-size:12px;color:#e4efeb;max-width:190px}
-  #stick{position:fixed;left:22px;bottom:24px;width:126px;height:126px;border-radius:50%;background:#ffffff22;border:2px solid #ffffff66;z-index:4;touch-action:none}
-  #nub{position:absolute;left:38px;top:38px;width:50px;height:50px;border-radius:50%;background:#e9f4eeaa;border:1px solid #fff}
-  #run{position:fixed;right:25px;bottom:38px;z-index:4;width:76px;height:76px;border-radius:50%;border:2px solid #fff9;background:#315e50bb;color:white;font-weight:700;touch-action:none}
-  #status{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:3;background:#07131dbb;padding:7px 11px;border-radius:10px;font-size:11px;color:#d2e3df;white-space:nowrap}
-  #loading{position:fixed;inset:0;display:grid;place-items:center;background:#101b20;z-index:10;color:#fff}
+html,body{margin:0;height:100%;overflow:hidden;background:#a9cbe6;touch-action:none;user-select:none;-webkit-user-select:none;font:13px system-ui,sans-serif}
+canvas{position:fixed;inset:0}
+.ui{position:fixed;z-index:1;color:#fff;text-shadow:0 1px 3px #000}
+#hud{top:calc(10px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left));right:12px;pointer-events:none}
+#stick,#jump{border:2px solid #fff9;border-radius:50%;background:#0003;box-sizing:border-box}
+#stick{width:124px;height:124px;left:calc(20px + env(safe-area-inset-left));bottom:calc(24px + env(safe-area-inset-bottom))}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:#fffc;pointer-events:none}
+#jump{width:76px;height:76px;right:calc(24px + env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));font:600 15px system-ui}
+#run,#time,#gfx{border:2px solid #fff9;background:#0005;color:#fff;font:600 13px system-ui;border-radius:20px;padding:8px 12px}
+#run{right:calc(30px + env(safe-area-inset-right));bottom:calc(128px + env(safe-area-inset-bottom))}#run.on{background:#2f9e44}
+#time,#gfx{right:calc(10px + env(safe-area-inset-right));top:calc(34px + env(safe-area-inset-top))}#gfx{top:calc(76px + env(safe-area-inset-top))}
+#grade,#glare{position:fixed;pointer-events:none}
+#grade{inset:0;background:radial-gradient(ellipse at 50% 45%,transparent 55%,#0a122355),linear-gradient(#ffbe7812,#28507816)}
+#glare{left:-45vmax;top:-45vmax;width:90vmax;height:90vmax;opacity:0;mix-blend-mode:screen;background:radial-gradient(circle,#ffe2ae99 0,#ffb86a33 18%,transparent 65%)}
 </style>
 </head>
 <body>
-<div id="game"></div>
-<div id="hud"><strong>KALAW OPEN WORLD</strong><span>Chapter 1 · Kalaw Pine Ridge · Ultra Visual Pass</span></div>
-<div id="help">WASD / Arrow keys · Drag to look<br>Mobile: joystick + RUN</div>
-<div id="stick"><div id="nub"></div></div>
-<button id="run">RUN</button>
-<div id="status">Explore the misty highlands · Find the village path</div>
-<div id="loading">Preparing the Kalaw highlands…</div>
-<script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9db9c0);
-scene.fog = new THREE.FogExp2(0xb9c9c5, 0.009);
-
-// Soft atmospheric sky dome and distant cloud banks.
-const skyGeo = new THREE.SphereGeometry(420, 32, 20);
-const skyMat = new THREE.ShaderMaterial({
-  side: THREE.BackSide,
-  uniforms: { topColor:{value:new THREE.Color(0x527a91)}, bottomColor:{value:new THREE.Color(0xd9dfd2)}, offset:{value:25}, exponent:{value:.72} },
-  vertexShader: 'varying vec3 vWorldPosition; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vWorldPosition=wp.xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: 'uniform vec3 topColor; uniform vec3 bottomColor; uniform float offset; uniform float exponent; varying vec3 vWorldPosition; void main(){ float h=normalize(vWorldPosition+vec3(0.0,offset,0.0)).y; float f=max(pow(max(h,0.0),exponent),0.0); gl_FragColor=vec4(mix(bottomColor,topColor,f),1.0); }'
-});
-scene.add(new THREE.Mesh(skyGeo,skyMat));
-const camera = new THREE.PerspectiveCamera(65, innerWidth/innerHeight, .1, 500);
-const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
-renderer.setSize(innerWidth,innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-document.querySelector('#game').appendChild(renderer.domElement);
-
-scene.add(new THREE.HemisphereLight(0xd9efff,0x536044,1.65));
-const fillLight = new THREE.DirectionalLight(0xc4d9e5,0.65);
-fillLight.position.set(55,35,-65); scene.add(fillLight);
-const sun = new THREE.DirectionalLight(0xffe2b5,2.8);
-sun.position.set(-45,75,25); sun.castShadow=true;
-sun.shadow.mapSize.set(2048,2048);
-sun.shadow.camera.left=-75; sun.shadow.camera.right=75; sun.shadow.camera.top=75; sun.shadow.camera.bottom=-75;
-scene.add(sun);
-
-const mat=(color,roughness=1)=>new THREE.MeshStandardMaterial({color,roughness});
-const groundMat=mat(0x536b48), grassMat=mat(0x647b50), trunkMat=mat(0x49382b), pineMat=mat(0x24483d), pineLight=mat(0x315c4b);
-const roadMat=mat(0x8a806c), rockMat=mat(0x68736d), houseMat=mat(0xb7a58a), roofMat=mat(0x4a4540), windowMat=new THREE.MeshStandardMaterial({color:0x283e42,roughness:.35});
-// Procedural highland ground texture (generated locally; no external image required)
-const texCanvas=document.createElement('canvas'); texCanvas.width=512; texCanvas.height=512;
-const tx=texCanvas.getContext('2d'); tx.fillStyle='#586d49'; tx.fillRect(0,0,512,512);
-for(let i=0;i<18000;i++){const v=55+Math.random()*55;tx.fillStyle=`rgba(${v*.72|0},${v|0},${v*.55|0},${Math.random()*.22})`;tx.fillRect(Math.random()*512,Math.random()*512,1+Math.random()*4,1+Math.random()*3);}
-const groundTex=new THREE.CanvasTexture(texCanvas); groundTex.wrapS=groundTex.wrapT=THREE.RepeatWrapping; groundTex.repeat.set(18,18); groundTex.colorSpace=THREE.SRGBColorSpace;
-const terrainGeo=new THREE.PlaneGeometry(500,500,120,120);
-const pos=terrainGeo.attributes.position;
-for(let i=0;i<pos.count;i++){const x=pos.getX(i), y=pos.getY(i);pos.setZ(i,Math.sin(x*.035)*1.5+Math.cos(y*.027)*1.8+Math.sin((x+y)*.018)*1.1);}
-terrainGeo.computeVertexNormals();
-function terrainHeight(x,z){ return Math.sin(x*.035)*1.5+Math.cos(z*.027)*1.8+Math.sin((x+z)*.018)*1.1; }
-const terrainMat=new THREE.MeshStandardMaterial({map:groundTex,color:0xffffff,roughness:1});
-const ground=new THREE.Mesh(terrainGeo,terrainMat); ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
-
-// Rolling terrain mounds
-for(let i=0;i<42;i++){
- const x=(Math.random()-.5)*380,z=(Math.random()-.5)*380;
- const r=12+Math.random()*28,h=3+Math.random()*13;
- const hill=new THREE.Mesh(new THREE.SphereGeometry(1,20,12),mat(i%3?0x526b4c:0x667a58));
- hill.scale.set(r,h,r*.8); hill.position.set(x,-h*.72,z); hill.receiveShadow=true; scene.add(hill);
-}
-// Distant mountain ridges
-for(let ring=0;ring<2;ring++){
- const count=22;
- for(let i=0;i<count;i++){
-  const a=i/count*Math.PI*2, radius=145+ring*55, h=28+Math.random()*42;
-  const m=new THREE.Mesh(new THREE.ConeGeometry(24+Math.random()*15,h,7),mat(ring?0x657d7b:0x718985));
-  m.position.set(Math.cos(a)*radius,h*.38-5,Math.sin(a)*radius); m.rotation.y=Math.random()*2; scene.add(m);
- }
-}
-// Curving dirt path made of segments
-for(let i=0;i<55;i++){
- const z=55-i*2.5, x=Math.sin(i*.075)*12;
- const seg=new THREE.Mesh(new THREE.BoxGeometry(10,.12,3.2),roadMat);
- seg.position.set(x,.08,z); seg.rotation.y=Math.cos(i*.075)*-.075; seg.receiveShadow=true; scene.add(seg);
-}
-// Pine trees
-function pine(x,z,s=1){
- const g=new THREE.Group(); g.position.set(x,terrainHeight(x,z),z); g.scale.setScalar(s);
- const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.34,5.2,9),trunkMat); trunk.position.y=2.6; trunk.castShadow=true; g.add(trunk);
- // Layered, irregular branch whorls make a fuller pine silhouette than a single cone.
- for(let tier=0;tier<5;tier++){
-   const y=2.7+tier*1.35, radius=2.5-tier*.34;
-   for(let b=0;b<5;b++){
-     const a=b*Math.PI*2/5+tier*.55;
-     const branch=new THREE.Mesh(new THREE.ConeGeometry(radius*.53,2.7,7),tier%2?pineMat:pineLight);
-     branch.position.set(Math.cos(a)*.42,y+Math.sin(a)*.12,Math.sin(a)*.42);
-     branch.rotation.z=Math.cos(a)*-.12; branch.rotation.x=Math.sin(a)*.12;
-     branch.castShadow=true; branch.receiveShadow=true; g.add(branch);
-   }
- }
- scene.add(g);
-}
-for(let i=0;i<230;i++){
- let x=(Math.random()-.5)*230,z=(Math.random()-.5)*230;
- if(Math.abs(x)<10 && z<65 && z>-90) continue;
- pine(x,z,.7+Math.random()*.8);
-}
-// Rocks
-for(let i=0;i<55;i++){
- const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.8+Math.random()*2,0),rockMat);
- const rx=(Math.random()-.5)*180, rz=(Math.random()-.5)*180; rock.position.set(rx,terrainHeight(rx,rz)+.45,rz); rock.scale.y=.55; rock.rotation.set(Math.random(),Math.random(),Math.random()); rock.castShadow=true; scene.add(rock);
-}
-// Grass tufts and low shrubs add foreground detail without heavy geometry.
-const grassGeo=new THREE.ConeGeometry(.11,.65,5);
-for(let i=0;i<850;i++){
- const x=(Math.random()-.5)*190,z=(Math.random()-.5)*190;
- if(Math.abs(x)<7 && z<60 && z>-85) continue;
- const blade=new THREE.Mesh(grassGeo,grassMat);
- blade.position.set(x,terrainHeight(x,z)+.28,z); blade.rotation.z=(Math.random()-.5)*.35;
- blade.scale.set(.65+Math.random()*.8,.55+Math.random()*.9,.65+Math.random()*.8);
- scene.add(blade);
-}
-
-// Small highland houses
-function house(x,z,rot=0){
- const g=new THREE.Group(); g.position.set(x,terrainHeight(x,z),z); g.rotation.y=rot;
- const body=new THREE.Mesh(new THREE.BoxGeometry(8,4.5,6),houseMat); body.position.y=2.25; body.castShadow=true; body.receiveShadow=true; g.add(body);
- const roof=new THREE.Mesh(new THREE.ConeGeometry(6.2,3,4),roofMat); roof.position.y=6; roof.rotation.y=Math.PI/4; roof.scale.set(1,.7,.8); roof.castShadow=true; g.add(roof);
- const door=new THREE.Mesh(new THREE.BoxGeometry(1.2,2.5,.12),trunkMat); door.position.set(0,1.25,3.06); g.add(door);
- for(const wx of [-2.4,2.4]){const w=new THREE.Mesh(new THREE.BoxGeometry(1.1,1.1,.13),windowMat);w.position.set(wx,2.8,3.07);g.add(w);}
- scene.add(g);
-}
-house(19,-24,.2); house(31,-34,-.25); house(-25,-55,.5); house(-35,-68,.1);
-
-// Soft distant cloud banks drifting through the highland valleys.
-const cloudMat = new THREE.MeshBasicMaterial({color:0xe3ece8, transparent:true, opacity:.28, depthWrite:false});
-for(let i=0;i<28;i++){
- const cloud=new THREE.Group();
- const cx=(Math.random()-.5)*330, cz=(Math.random()-.5)*330;
- for(let j=0;j<4;j++){
-  const puff=new THREE.Mesh(new THREE.SphereGeometry(5+Math.random()*5,12,8),cloudMat);
-  puff.scale.set(1.8,.32,1); puff.position.set((j-1.5)*5,Math.random()*1.5,Math.sin(j)*2); cloud.add(puff);
- }
- cloud.position.set(cx,13+Math.random()*17,cz); scene.add(cloud);
-}
-
-// A few foreground fern-like plants to soften the forest floor.
-const fernMat=mat(0x3f6948);
-for(let i=0;i<95;i++){
- const x=(Math.random()-.5)*100,z=(Math.random()-.5)*130;
- const fern=new THREE.Group(); fern.position.set(x,terrainHeight(x,z),z);
- for(let k=0;k<6;k++){
-  const leaf=new THREE.Mesh(new THREE.ConeGeometry(.18,1.8,5),fernMat);
-  const a=k*Math.PI/3; leaf.position.set(Math.cos(a)*.55,.7,Math.sin(a)*.55);
-  leaf.rotation.z=Math.cos(a)*-.75; leaf.rotation.x=Math.sin(a)*.75; fern.add(leaf);
- }
- scene.add(fern);
-}
-
-// Player: stylized low-poly human placeholder, designed to be replaced by a GLB asset later
-const player=new THREE.Group();
-const skin=mat(0xc58e6c), jacket=mat(0x344b43), pants=mat(0x292f35), boots=mat(0x211e1a);
-const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.65,.9,4,8),jacket); torso.position.y=2.0; torso.castShadow=true; player.add(torso);
-const neck=new THREE.Mesh(new THREE.CylinderGeometry(.18,.2,.28,10),skin); neck.position.y=2.78; player.add(neck);
-const head=new THREE.Mesh(new THREE.SphereGeometry(.48,16,12),skin); head.position.y=3.12; head.castShadow=true; player.add(head);
-const hair=new THREE.Mesh(new THREE.SphereGeometry(.49,14,8,0,Math.PI*2,0,Math.PI*.52),mat(0x24201d)); hair.position.set(0,3.27,-.02); player.add(hair);
-const belt=new THREE.Mesh(new THREE.CylinderGeometry(.49,.49,.13,12),mat(0x252a28)); belt.position.y=1.42; player.add(belt);
-for(const x of [-.34,.34]){
- const leg=new THREE.Mesh(new THREE.CylinderGeometry(.22,.25,1.25,8),pants);leg.position.set(x,.85,0);leg.castShadow=true;player.add(leg);
- const arm=new THREE.Mesh(new THREE.CylinderGeometry(.16,.2,1.2,8),jacket);arm.position.set(x*2,2.05,0);arm.rotation.z=x>0?-.18:.18;player.add(arm);
- const foot=new THREE.Mesh(new THREE.BoxGeometry(.42,.22,.65),boots);foot.position.set(x,.18,.12);player.add(foot);
-}
-player.position.set(0,terrainHeight(0,28),28); scene.add(player);
-
-let yaw=0, pitch=.20, moving=false, running=false, joyX=0, joyY=0, dragging=false, lastX=0,lastY=0, walkTime=0;
-const keys={};
-addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
-addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
-renderer.domElement.addEventListener('pointerdown',e=>{if(e.clientX>innerWidth*.35){dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)}});
-renderer.domElement.addEventListener('pointermove',e=>{if(dragging){yaw-=(e.clientX-lastX)*.004;pitch=Math.max(-.05,Math.min(.65,pitch+(e.clientY-lastY)*.003));lastX=e.clientX;lastY=e.clientY}});
-renderer.domElement.addEventListener('pointerup',()=>dragging=false);
-const stick=document.querySelector('#stick'),nub=document.querySelector('#nub');
-let stickOn=false;
-stick.addEventListener('pointerdown',e=>{stickOn=true;stick.setPointerCapture(e.pointerId);moveStick(e)});
-stick.addEventListener('pointermove',e=>{if(stickOn)moveStick(e)});
-function moveStick(e){const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy;const len=Math.hypot(dx,dy),max=42;if(len>max){dx=dx/len*max;dy=dy/len*max}joyX=dx/max;joyY=dy/max;nub.style.transform=`translate(${dx}px,${dy}px)`}
-function resetStick(){stickOn=false;joyX=joyY=0;nub.style.transform=''}
-stick.addEventListener('pointerup',resetStick);stick.addEventListener('pointercancel',resetStick);
-const runBtn=document.querySelector('#run');runBtn.addEventListener('pointerdown',()=>running=true);runBtn.addEventListener('pointerup',()=>running=false);runBtn.addEventListener('pointercancel',()=>running=false);
-
-const clock=new THREE.Clock();
-function animate(){
- requestAnimationFrame(animate);
- const dt=Math.min(clock.getDelta(),.04);
- let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-joyY;
- let side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joyX;
- const mag=Math.hypot(f,side); moving=mag>.08;
- if(moving){
-  f/=Math.max(1,mag);side/=Math.max(1,mag);
-  const speed=(running||keys.shift?10:5)*dt;
-  const dx=(Math.sin(yaw)*f+Math.cos(yaw)*side)*speed;
-  const dz=(Math.cos(yaw)*f-Math.sin(yaw)*side)*speed;
-  player.position.x+=dx;player.position.z+=dz;
-  player.rotation.y=Math.atan2(dx,dz);
- }
- if(moving) walkTime += dt*(running||keys.shift?12:7);
- const bob = moving ? Math.sin(walkTime)*.055 : 0;
- const target=new THREE.Vector3(player.position.x-Math.sin(yaw)*10.5,player.position.y+5.0+pitch*5+bob,player.position.z-Math.cos(yaw)*10.5);
- camera.position.lerp(target,.075);
- camera.lookAt(player.position.x,player.position.y+2.05+bob,player.position.z);
- renderer.render(scene,camera);
-}
-animate();
-document.querySelector('#loading').style.display='none';
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
-</script>
-</body></html>
+<div id="grade"></div>
+<div id="glare"></div>
+<div id="clock" class="ui" style="left:calc(12px + env(safe-area-inset-left));top:calc(48px + env(safe-area-inset-top));max-width:55%;pointer-events:none"></div>
+<div id="hud" class="ui"></div>
+<div id="stick" class="ui"><div id="knob"></div></div>
+<button id="run" class="ui">Run</button>
+<button id="time" class="ui"></button>
+<button id="gfx" class="ui"></button>
+<button id="jump" class="ui">Jump</button>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
